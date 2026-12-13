@@ -70,7 +70,7 @@
       <button id="sleepBtn" class="toggle" onclick="toggleSleep()" aria-pressed="false" aria-label="toggle black mode"><span class="knob"></span></button>
     </div>
     <button class="btn" id="t3btn" onclick="t3()">…</button>
-    <button class="btn primary" id="shutdownBtn" onclick="confirmShutdown()">Shut down</button>
+    <button class="btn primary" id="shutdownBtn" onclick="cmd('shutdown','shutting down…')">Shut down</button>
   </div>
 
   <div id="pcOff" class="hidden">
@@ -78,16 +78,6 @@
   </div>
 
   <div class="msg" id="msg"></div>
-</div>
-
-<div class="modal hidden" id="modal">
-  <div class="box" onclick="event.stopPropagation()">
-    <h3>Shut down?</h3>
-    <div class="btn-row">
-      <button class="btn" onclick="closeModal()">Cancel</button>
-      <button class="btn primary" onclick="shutdown()">Shut down</button>
-    </div>
-  </div>
 </div>
 
 <div class="modal hidden" id="login">
@@ -101,9 +91,6 @@
 <script>
 const TIMEOUT = 30000; // stale only after 30s: transient fetch/relay gaps must not flip the UI
 const $ = id => document.getElementById(id);
-const modal = $('modal');
-modal.onclick = closeModal;
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
 let authenticated = false;
 let lastGoodAt = 0;
@@ -206,9 +193,6 @@ function cmd(c, m) {
       else setMsg('Error: ' + e.message);
     });
 }
-function confirmShutdown() { modal.classList.remove('hidden'); }
-function closeModal() { modal.classList.add('hidden'); }
-function shutdown() { closeModal(); cmd('shutdown', 'shutting down…'); }
 function t3() { const b = $('t3btn'); cmd(b.dataset.action, b.dataset.action === 't3-open' ? 'opening…' : 'closing…'); }
 function toggleSleep() {
   const b = $('sleepBtn');

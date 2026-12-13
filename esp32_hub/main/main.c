@@ -711,12 +711,26 @@ static bool cloud_upload_status(void)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     char *pc_copy = s_pc_json ? strdup(s_pc_json) : NULL;
+    int64_t pc_received = s_pc_received_ms;
     xSemaphoreGive(s_lock);
+
+    // Only relay the PC status while it is locally fresh. Uploading the
+    // cached object after the agent died made the cloud refresh its
+    // receipt timestamp every cycle, so the panel/Siri showed ONLINE
+    // forever with the PC off (and PC Power took the shutdown branch
+    // instead of wake). Stale => omit "pc"; the relay then keeps the
+    // last pc_received_ms and the UI correctly goes OFFLINE.
+    bool pc_fresh = pc_copy && pc_received > 0 &&
+                    (system_now_ms() - pc_received) < 8000;
 
     cJSON *root = cJSON_CreateObject();
     cJSON *pc = pc_copy ? cJSON_Parse(pc_copy) : NULL;
     free(pc_copy);
-    if (pc) cJSON_AddItemToObject(root, "pc", pc);
+    if (pc_fresh && pc) {
+        cJSON_AddItemToObject(root, "pc", pc);
+    } else if (pc) {
+        cJSON_Delete(pc);
+    }
     cJSON_AddItemToObject(root, "esp", build_esp_json());
 
     char *body = cJSON_PrintUnformatted(root);
