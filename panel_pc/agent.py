@@ -527,22 +527,13 @@ def close_t3():
 
 
 def _sleep_active():
-    """True si el brillo de pantalla está en 0 (modo sleep activo)."""
-    try:
-        out = subprocess.check_output(["brightnessctl", "-m"],
-                                      stderr=subprocess.DEVNULL, text=True, timeout=3)
-        percent = 0
-        for part in out.split(","):
-            if part.strip().endswith("%"):
-                percent = int(part.strip().rstrip("%"))
-                break
-        return percent == 0
-    except Exception:
-        return False
+    """True while Quickshell blackout is entered (theme-ctl.sh state file)."""
+    return os.path.exists(
+        os.path.expanduser("~/.config/quickshell/blackout-state.json"))
 
 
 def sleep_mode(mode):
-    """Baja/restaura brillo, volumen y RGB via systemd-run --user."""
+    """Activa/desactiva el black mode de Quickshell via systemd-run --user."""
     env = _session_env()
     launch = [
         "/usr/bin/systemd-run", "--user", "--scope", "--collect",
@@ -645,7 +636,9 @@ class Agent:
         while not _stop.is_set():
             try:
                 if self.long_poll:
-                    cmd = self.cmd_client.request("GET", "/cmd?wait=10", timeout=15)
+                    # Short wait on purpose: the ESP32 httpd is single-task
+                    # and a 10s long-poll starved status POSTs (flicker).
+                    cmd = self.cmd_client.request("GET", "/cmd?wait=3", timeout=8)
                 else:
                     cmd = self.cmd_client.request("GET", "/cmd", timeout=5)
             except Exception as e:

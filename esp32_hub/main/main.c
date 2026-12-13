@@ -747,6 +747,24 @@ static bool cloud_upload_ack(const char *cmd, const char *result)
     return ok;
 }
 
+/* Change-detection for uploads: only push state when the PC status
+ * actually changed (or as a 15 s heartbeat), instead of blindly every
+ * poll cycle. This keeps the cloud freshness age small without
+ * hammering the relay. */
+static uint32_t s_last_uploaded_hash = 0;
+static int64_t s_last_upload_ms = 0;
+static int64_t s_last_upload_attempt_ms = 0;
+
+static uint32_t fnv1a(const char *s)
+{
+    uint32_t h = 2166136261u;
+    while (*s) {
+        h ^= (unsigned char)*s++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
 static void cloud_upload_pending_ack(void)
 {
     char cmd[32], res[128];
@@ -764,20 +782,18 @@ static void cloud_upload_pending_ack(void)
     }
 }
 
-static void cloud_task(void *arg)
+static void cloud_poll_task(void *arg)
 {
     (void)arg;
-    ESP_LOGI(TAG, "cloud relay task starting (base=%s)", g_cfg.cloud_base);
+    ESP_LOGI(TAG, "cloud poll task starting (base=%s)", g_cfg.cloud_base);
     while (1) {
         if (!s_wifi_connected) {
             vTaskDelay(pdMS_TO_TICKS(1000));
             continue;
         }
 
-        cloud_upload_pending_ack();
-
         int status = 0;
-        char *resp = http_request(HTTP_METHOD_GET, "/api/cmd?wait=8", NULL, 15000, &status);
+        char *resp = http_request(HTTP_METHOD_GET, "/api/cmd?wait=20", NULL, 25000, &status);
         s_poll_status = status;
         s_poll_len = resp ? (int)strlen(resp) : -1;
         s_poll_snippet[0] = '\0';
@@ -810,11 +826,40 @@ static void cloud_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(3000));
         }
         free(resp);
+    }
+}
 
-        if (!cloud_upload_status()) {
-            ESP_LOGW(TAG, "cloud status upload failed");
+static void cloud_upload_task(void *arg)
+{
+    (void)arg;
+    while (1) {
+        if (!s_wifi_connected) {
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
         }
-        vTaskDelay(pdMS_TO_TICKS(500));
+
+        cloud_upload_pending_ack();
+
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        char *copy = s_pc_json ? strdup(s_pc_json) : NULL;
+        xSemaphoreGive(s_lock);
+
+        uint32_t h = copy ? fnv1a(copy) : 0;
+        bool changed = copy != NULL && h != s_last_uploaded_hash;
+        free(copy);
+
+        int64_t now = system_now_ms();
+        bool heartbeat = (now - s_last_upload_ms) > 15000;
+        if ((changed || heartbeat) && (now - s_last_upload_attempt_ms) > 3000) {
+            s_last_upload_attempt_ms = now;
+            if (cloud_upload_status()) {
+                s_last_uploaded_hash = h;
+                s_last_upload_ms = now;
+            } else {
+                ESP_LOGW(TAG, "cloud status upload failed");
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
 
@@ -1067,6 +1112,7 @@ void app_main(void)
         ESP_LOGE(TAG, "local http server failed to start");
     }
 
-    xTaskCreate(cloud_task, "cloud_relay", 12288, NULL, 5, NULL);
+    xTaskCreate(cloud_poll_task, "cloud_poll", 12288, NULL, 5, NULL);
+    xTaskCreate(cloud_upload_task, "cloud_upload", 12288, NULL, 4, NULL);
     ESP_LOGI(TAG, "hub ready: local panel API on panel.local, cloud=%s", g_cfg.cloud_base);
 }

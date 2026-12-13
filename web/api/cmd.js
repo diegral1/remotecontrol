@@ -27,7 +27,7 @@ export default async function handler(req, res) {
     };
     await ackSet(ack);
     const state = await stateGet();
-    if (state) await stateSet({ ...state, ack });
+    if (state) await stateSet({ ...state, ack, v: (state.v || 0) + 1 });
     return json(res, 200, { ok: true });
   }
 
@@ -71,7 +71,7 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     if (!requireDevice(req, res)) return;
     const waitRaw = Number((req.query || {}).wait);
-    const wait = Number.isFinite(waitRaw) ? Math.min(8, Math.max(0, Math.trunc(waitRaw))) : 0;
+    const wait = Number.isFinite(waitRaw) ? Math.min(25, Math.max(0, Math.trunc(waitRaw))) : 0;
     const item = await cmdPopWait(wait);
     if (!item) return json(res, 200, { comando: null });
     if (item.exp && item.exp < Date.now()) return json(res, 200, { comando: null, expired: item.comando });

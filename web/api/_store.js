@@ -125,16 +125,6 @@ export async function cmdPopWait(waitSec = 0) {
   }
 }
 
-// Diagnostic snapshot of the command queue (device-token endpoint).
-export async function cmdDebug() {
-  if (storeConfigured()) {
-    const llen = await redis(["LLEN", "rc:cmd"]);
-    const items = await redis(["LRANGE", "rc:cmd", "0", "-1"]);
-    return { configured: true, llen, items };
-  }
-  return { configured: false, llen: mem().cmd.length, items: mem().cmd.map(String) };
-}
-
 export async function ackSet(ack) {
   if (storeConfigured()) await redis(["SET", "rc:ack", JSON.stringify(ack), "EX", "600"]);
   else mem().ack = ack;

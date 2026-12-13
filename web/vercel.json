@@ -1,6 +1,7 @@
 {
   "functions": {
-    "api/cmd.js": { "maxDuration": 15 }
+    "api/cmd.js": { "maxDuration": 30 },
+    "api/status.js": { "maxDuration": 30 }
   },
   "headers": [
     {

@@ -107,11 +107,37 @@ test("command queue: browser enqueues, device pops, ack round-trips", async () =
   assert.deepEqual(res.json().resultado, "sent");
 });
 
+test("status long-poll: holds while version unchanged, returns at once when stale", async () => {
+  let res = mockRes();
+  await status(req({ method: "GET", headers: { cookie } }), res);
+  const curV = res.json().v;
+
+  res = mockRes();
+  const t0 = Date.now();
+  await status(req({ method: "GET", headers: { cookie }, query: { v: String(curV), wait: "1" } }), res);
+  assert.ok(Date.now() - t0 >= 900, "should hold for the wait window");
+  assert.equal(res.json().v, curV);
+
+  res = mockRes();
+  await status(req({
+    method: "POST",
+    headers: { authorization: "Bearer test-device-token" },
+    body: { pc: { hostname: "cachyos", ram: { percent: 43 } }, esp: { ip: "192.168.1.71" } },
+  }), res);
+  assert.equal(res.json().v, curV + 1);
+
+  res = mockRes();
+  const t1 = Date.now();
+  await status(req({ method: "GET", headers: { cookie }, query: { v: String(curV), wait: "5" } }), res);
+  assert.ok(Date.now() - t1 < 2000, "stale version returns immediately");
+  assert.equal(res.json().v, curV + 1);
+});
+
 test("siri: bearer token reads a plain-text sentence; spoken POST enqueues", async () => {
   let res = mockRes();
   await siri(req({ method: "GET", headers: { authorization: "Bearer test-siri-token" } }), res);
   assert.equal(res.statusCode, 200);
-  assert.match(res.body, /PC is on\. RAM 42 percent\. CPU \? percent\./);
+  assert.match(res.body, /PC is on\. RAM 43 percent\. CPU \? percent\./);
   assert.match(res.body, /Sleep mode is off\./);
 
   res = mockRes();

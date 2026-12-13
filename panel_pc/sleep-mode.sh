@@ -1,59 +1,35 @@
 #!/usr/bin/env bash
-# Modo sleep: baja brillo, volumen y RGB a 0 (o los restaura).
-# Se ejecuta por systemd --user (contexto de sesion).
-# Uso: sleep-mode.sh on | off
+# Black mode (Super+W theme): delegate to Quickshell's own theme-ctl.sh.
+#   on  -> apply the "black" wallpaper theme (theme + RGB profile +
+#          enter-blackout: save brightness/volume, then both to 0)
+#   off -> re-apply the wallpaper that was active before (restores
+#          theme/RGB and wakes the blackout)
+# Usage: sleep-mode.sh on|off   (run via systemd-run --user scope)
 set -u
 ACTION="$1"
+QS_DIR="$HOME/.config/quickshell"
+CTL="$QS_DIR/theme-ctl.sh"
+BLACK_WALL="$HOME/Downloads/Imagenes/black.png"
+STATE_DIR="/tmp/panel-sleep"
+PREV_FILE="$STATE_DIR/prev-wallpaper"
+
+mkdir -p "$STATE_DIR"
 
 case "$ACTION" in
   on)
-    # Guardar estado actual para poder restaurar (nunca guardar 0)
-    mkdir -p /tmp/panel-sleep
-    BR=$(brightnessctl -m -q 2>/dev/null | grep -oE '[0-9]+%' | head -1 | tr -d '%')
-    if [ -z "$BR" ] || [ "$BR" -eq 0 ] 2>/dev/null; then BR=60; fi
-    echo "intel_backlight,backlight,${BR}%" > /tmp/panel-sleep/brightness
-    VOL=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{print $2}')
-    if [ -z "$VOL" ] || [ "$(echo "$VOL <= 0" | awk '{print ($1<=0)}')" = "1" ]; then VOL=0.50; fi
-    echo "Volume: $VOL" > /tmp/panel-sleep/volume
-    # Guardar perfil RGB con brillo > 0
-    /home/diegral/.local/share/rgb-backlight/rgb-profile.sh save all >/dev/null 2>&1 || true
-    sed -i 's/brightness=0/brightness=8/' /home/diegral/.config/rgb-backlight/*.state 2>/dev/null || true
-    # Guardar perfil RGB actual
-    /home/diegral/.local/share/rgb-backlight/rgb-profile.sh save all >/dev/null 2>&1 || true
-
-    # Bajar a 0
-    brightnessctl set 0 >/dev/null 2>&1 || true
-    wpctl set-volume @DEFAULT_AUDIO_SINK@ 0 >/dev/null 2>&1 || true
-    # RGB off: escritura directa al sysfs (permiso via regla udev).
-    for led in /sys/class/leds/msi::kbd_backlight/brightness /sys/class/leds/razer::logo_backlight/brightness; do
-      [ -w "$led" ] && echo 0 > "$led" 2>/dev/null || true
-    done
+    if [ -f "$QS_DIR/theme.json" ]; then
+      jq -r '.wallpaper // empty' "$QS_DIR/theme.json" > "$PREV_FILE" 2>/dev/null || true
+    fi
+    exec "$CTL" wallpaper "$BLACK_WALL"
     ;;
   off)
-    # Restaurar brillo (si el guardado era 0, usar 60%)
-    B=60
-    if [ -s /tmp/panel-sleep/brightness ]; then
-      SAVED=$(grep -oE '[0-9]+%' /tmp/panel-sleep/brightness | head -1 | tr -d '%')
-      if [ -n "$SAVED" ] && [ "$SAVED" -gt 0 ] 2>/dev/null; then B="$SAVED"; fi
+    PREV=""
+    [ -s "$PREV_FILE" ] && PREV=$(cat "$PREV_FILE")
+    if [ -n "$PREV" ] && [ "$PREV" != "$BLACK_WALL" ] && [ -f "$PREV" ]; then
+      exec "$CTL" wallpaper "$PREV"
     fi
-    brightnessctl set "${B}%" >/dev/null 2>&1 || true
-
-    # Restaurar volumen (si el guardado era 0, usar 0.5)
-    V=0.50
-    if [ -s /tmp/panel-sleep/volume ]; then
-      SAVED=$(grep -oE 'Volume: [0-9.]+' /tmp/panel-sleep/volume | awk '{print $2}')
-      if [ -n "$SAVED" ]; then
-        # comparar como entero para evitar decimales en [ ]
-        if [ "$(echo "$SAVED > 0" | awk '{print ($1>0)}')" = "1" ]; then V="$SAVED"; fi
-      fi
-    fi
-    wpctl set-volume @DEFAULT_AUDIO_SINK@ "$V" >/dev/null 2>&1 || true
-
-    # Restaurar RGB (asegurar brillo mayor que 0)
-    RGB=$(grep -oE 'brightness=[0-9]+' /home/diegral/.config/rgb-backlight/keyboard.state 2>/dev/null | cut -d= -f2)
-    if [ -z "$RGB" ] || [ "$RGB" -eq 0 ] 2>/dev/null; then
-      sed -i 's/brightness=0/brightness=8/' /home/diegral/.config/rgb-backlight/keyboard.state 2>/dev/null || true
-    fi
-    /home/diegral/.local/share/rgb-backlight/rgb-profile.sh restore all >/dev/null 2>&1 || true
+    # Fallback: no saved wallpaper — wake the blackout and clear its state.
+    "$CTL" wake-blackout
+    rm -f "$QS_DIR/blackout-state.json"
     ;;
 esac
