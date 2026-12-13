@@ -144,6 +144,13 @@ test("siri: bearer token reads a plain-text sentence; spoken POST enqueues", asy
   await siri(req({ method: "GET" }), res);
   assert.equal(res.statusCode, 401);
 
+  // Tolerant Bearer parsing (Shortcuts/AI builders vary the format).
+  for (const authorization of ["bearer test-siri-token", "Bearer  test-siri-token", "test-siri-token"]) {
+    res = mockRes();
+    await siri(req({ method: "GET", headers: { authorization } }), res);
+    assert.equal(res.statusCode, 200, `variant should pass: ${authorization.split(" ")[0]}...`);
+  }
+
   res = mockRes();
   await cmd(req({
     method: "POST",
