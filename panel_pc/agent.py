@@ -533,21 +533,25 @@ def _sleep_active():
 
 
 def sleep_mode(mode):
-    """Activa/desactiva el black mode de Quickshell via systemd-run --user."""
+    """Activa/desactiva el black mode de Quickshell (theme-ctl.sh).
+
+    Synchronous on purpose: the old systemd-run --scope --unit=panel-sleep
+    version silently failed whenever a previous scope was still running
+    (unit-name collision), so rapid on/off toggles did nothing. Running
+    inline with the cloned session env serializes toggles through the
+    single command loop and reports real failures.
+    """
     env = _session_env()
-    launch = [
-        "/usr/bin/systemd-run", "--user", "--scope", "--collect",
-        "--unit=panel-sleep",
-    ]
-    for key in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE",
-                "XDG_CURRENT_DESKTOP", "XDG_RUNTIME_DIR",
-                "DBUS_SESSION_BUS_ADDRESS", "XDG_DATA_DIRS"):
-        if env.get(key):
-            launch.append(f"--setenv={key}={env[key]}")
-    launch += ["/usr/local/lib/panel-pc/sleep-mode.sh", mode]
-    subprocess.Popen(launch, env=env, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
-    return f"sleep {mode}"
+    if env is None:
+        env = os.environ.copy()
+    try:
+        r = subprocess.run(
+            ["/usr/local/lib/panel-pc/sleep-mode.sh", mode],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=180)
+        return f"sleep {mode}" if r.returncode == 0 else f"sleep {mode} failed rc={r.returncode}"
+    except Exception as e:
+        return f"sleep {mode} error: {e}"
 
 
 def run_command(cmd):

@@ -242,7 +242,7 @@ tested and rejected. Commit numbers refer to the real history of `main`.
   also asked for a 4-digit panel PIN (`3110`), which is enumerable
   against a public URL in about a minute.
 - **Decision:** keep the spoken contract (plain-text sentences, the
-  exact `Sleep mode is on./off.` wording so the toggle shortcut's If
+  exact `Black mode is on./off.` wording so the toggle shortcut's If
   condition survives) but serve it from both new homes: cloud
   `GET /api/siri` + `POST /api/cmd?spoken=1` behind a dedicated
   `SIRI_TOKEN` bearer (separate from browser password and device

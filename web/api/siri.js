@@ -3,9 +3,9 @@ import { stateGet } from "./_store.js";
 
 // GET /api/siri -> one plain-text sentence for Siri Shortcuts "Speak Text".
 // Auth: browser session cookie (panel UI) OR Bearer SIRI_TOKEN (shortcut).
-// The sentence deliberately contains "Sleep mode is on." /
-// "Sleep mode is off." so the existing Modo dormir shortcut logic
-// (If reply contains "Sleep mode is off.") keeps working unchanged.
+// The sentence deliberately contains "Black mode is on." /
+// "Black mode is off." so the PC Black shortcut If-condition can
+// key off it exactly. (Internal command names stay sleep-on/off.)
 
 const FRESH_MS = 15000;
 
@@ -22,6 +22,6 @@ export default async function handler(req, res) {
   const ram = pc.ram && pc.ram.percent != null ? Math.round(pc.ram.percent) : "?";
   const cpu = pc.cpu_percent != null ? Math.round(pc.cpu_percent) : "?";
   const t3 = pc.t3_open ? "T3 Code is open." : "T3 Code is closed.";
-  const sleep = pc.sleep_active ? "Sleep mode is on." : "Sleep mode is off.";
+  const sleep = pc.sleep_active ? "Black mode is on." : "Black mode is off.";
   return text(res, 200, `PC is on. RAM ${ram} percent. CPU ${cpu} percent. ${t3} ${sleep}`);
 }

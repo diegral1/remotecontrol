@@ -498,8 +498,8 @@ static esp_err_t cmd_post_handler(httpd_req_t *req)
         else if (strcmp(cmd, "cancelar") == 0) sentence = "Shutdown canceled.";
         else if (strcmp(cmd, "t3-open") == 0) sentence = "Opening T3 Code.";
         else if (strcmp(cmd, "t3-close") == 0) sentence = "Closing T3 Code.";
-        else if (strcmp(cmd, "sleep-on") == 0) sentence = "Sleep mode on.";
-        else if (strcmp(cmd, "sleep-off") == 0) sentence = "Sleep mode off.";
+        else if (strcmp(cmd, "sleep-on") == 0) sentence = "Black mode on.";
+        else if (strcmp(cmd, "sleep-off") == 0) sentence = "Black mode off.";
         httpd_resp_set_type(req, "text/plain; charset=utf-8");
         return httpd_resp_send(req, sentence, HTTPD_RESP_USE_STRLEN);
     }
@@ -587,7 +587,7 @@ static esp_err_t siri_get_handler(httpd_req_t *req)
              "PC is on. RAM %d percent. CPU %d percent. %s %s",
              ram, cpu,
              t3 ? "T3 Code is open." : "T3 Code is closed.",
-             slp ? "Sleep mode is on." : "Sleep mode is off.");
+             slp ? "Black mode is on." : "Black mode is off.");
     return httpd_resp_send(req, sentence, HTTPD_RESP_USE_STRLEN);
 }
 

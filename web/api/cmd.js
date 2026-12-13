@@ -60,8 +60,8 @@ export default async function handler(req, res) {
         cancelar: "Shutdown canceled.",
         "t3-open": "Opening T3 Code.",
         "t3-close": "Closing T3 Code.",
-        "sleep-on": "Sleep mode on.",
-        "sleep-off": "Sleep mode off.",
+        "sleep-on": "Black mode on.",
+        "sleep-off": "Black mode off.",
       };
       return text(res, 200, replies[body.comando] || "Command queued.");
     }

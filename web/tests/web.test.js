@@ -138,7 +138,7 @@ test("siri: bearer token reads a plain-text sentence; spoken POST enqueues", asy
   await siri(req({ method: "GET", headers: { authorization: "Bearer test-siri-token" } }), res);
   assert.equal(res.statusCode, 200);
   assert.match(res.body, /PC is on\. RAM 43 percent\. CPU \? percent\./);
-  assert.match(res.body, /Sleep mode is off\./);
+  assert.match(res.body, /Black mode is off\./);
 
   res = mockRes();
   await siri(req({ method: "GET" }), res);

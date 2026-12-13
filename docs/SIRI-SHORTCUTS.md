@@ -16,7 +16,7 @@ Shortcuts' AI builder tends to drop custom headers, hence the URL
 form.) Your panel PIN (`3110`) is **not** the Siri credential.
 
 - `GET /api/siri` → one plain-text sentence, e.g.
-  `PC is on. RAM 50 percent. CPU 9 percent. T3 Code is open. Sleep mode is off.`
+  `PC is on. RAM 50 percent. CPU 9 percent. T3 Code is open. Black mode is off.`
   (or `PC is off.` when the last upload is stale).
 - `POST /api/cmd?spoken=1`, JSON body `{"comando":"wake"}` → plain-text
   reply (`Wake command queued.`, `Opening T3 Code.`, …). The server
@@ -26,7 +26,7 @@ The flow is browser-independent: Vercel enqueues the command, the
 ESP32 hub polls it within seconds, executes `wake` itself, and forwards
 desktop commands to the PC agent. `sleep-on`/`sleep-off` are the
 blackout theme (Super+W: brightness/volume/RGB to zero) — the sentence
-still says "Sleep mode is on/off." so the toggle shortcut below works.
+still says "Black mode is on/off." so the toggle shortcut below works.
 
 ## Local endpoints (at home, no token)
 
@@ -49,7 +49,7 @@ For each row, create a shortcut in the **Shortcuts** app:
 | `Apaga mi PC` | same URL, body `{"comando":"shutdown"}`; add a **Choose from Menu** first (`cancelar` / `confirmar`), continue only on `confirmar` |
 | `Abre T3 Code` | same URL, body `{"comando":"t3-open"}` |
 | `Cierra T3 Code` | same URL, body `{"comando":"t3-close"}` |
-| `Modo dormir` | `GET https://remote.gotors.dev/api/siri?token=<TOKEN>`; **If** reply contains `Sleep mode is off.` → POST `{"comando":"sleep-on"}`, otherwise `{"comando":"sleep-off"}` |
+| `PC Black` | `GET https://remote.gotors.dev/api/siri?token=<TOKEN>`; **If** reply contains `Black mode is off.` → POST `{"comando":"sleep-on"}`, otherwise `{"comando":"sleep-off"}` |
 | `Estado del PC` | `GET https://remote.gotors.dev/api/siri?token=<TOKEN>` → **Speak Text** |
 
 ## Notes
