@@ -8,9 +8,12 @@ is off and its command queue goes nowhere).
 
 ## Cloud endpoints (work from anywhere)
 
-Base: `https://remote.gotors.dev`. Auth: header
-`Authorization: Bearer <SIRI_TOKEN>` (value in the repo-root
-`.secrets/production.env` on the PC, gitignored — never commit it).
+Base: `https://remote.gotors.dev`. Auth: append `?token=<SIRI_TOKEN>`
+(or `&token=<SIRI_TOKEN>` on spoken POSTs) to the URL — value in the
+repo-root `.secrets/production.env` on the PC, gitignored, never commit
+it. (The `Authorization: Bearer <SIRI_TOKEN>` header also works, but
+Shortcuts' AI builder tends to drop custom headers, hence the URL
+form.) Your panel PIN (`3110`) is **not** the Siri credential.
 
 - `GET /api/siri` → one plain-text sentence, e.g.
   `PC is on. RAM 50 percent. CPU 9 percent. T3 Code is open. Sleep mode is off.`
@@ -34,20 +37,20 @@ The ESP32 hub serves the same sentences on the LAN:
 
 For each row, create a shortcut in the **Shortcuts** app:
 
-1. **Get Contents of URL** with the URL/method below. Add headers
-   `Authorization: Bearer <SIRI_TOKEN>` and `Content-Type: application/json`;
-   POSTs take a **JSON** body with the exact key/value.
+1. **Get Contents of URL** with the URL/method below (token already in
+   the URL). POSTs also need header `Content-Type: application/json`
+   and a **JSON** body with the exact key/value.
 2. Final action **Speak Text** on the output (already a plain sentence).
 3. Open details → **Add to Siri** and record the Spanish phrase.
 
 | Phrase | Request (replace `<TOKEN>`) |
 |---|---|
-| `Enciende mi PC` | `POST https://remote.gotors.dev/api/cmd?spoken=1`, header `Authorization: Bearer <TOKEN>`, body `{"comando":"wake"}` |
+| `Enciende mi PC` | `POST https://remote.gotors.dev/api/cmd?spoken=1&token=<TOKEN>`, body `{"comando":"wake"}` |
 | `Apaga mi PC` | same URL, body `{"comando":"shutdown"}`; add a **Choose from Menu** first (`cancelar` / `confirmar`), continue only on `confirmar` |
 | `Abre T3 Code` | same URL, body `{"comando":"t3-open"}` |
 | `Cierra T3 Code` | same URL, body `{"comando":"t3-close"}` |
-| `Modo dormir` | `GET https://remote.gotors.dev/api/siri`; **If** reply contains `Sleep mode is off.` → POST `{"comando":"sleep-on"}`, otherwise `{"comando":"sleep-off"}` |
-| `Estado del PC` | `GET https://remote.gotors.dev/api/siri` → **Speak Text** |
+| `Modo dormir` | `GET https://remote.gotors.dev/api/siri?token=<TOKEN>`; **If** reply contains `Sleep mode is off.` → POST `{"comando":"sleep-on"}`, otherwise `{"comando":"sleep-off"}` |
+| `Estado del PC` | `GET https://remote.gotors.dev/api/siri?token=<TOKEN>` → **Speak Text** |
 
 ## Notes
 

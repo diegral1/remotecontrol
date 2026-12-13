@@ -56,7 +56,13 @@ export function text(res, status, body) {
 function bearerToken(req) {
   const header = ((req.headers || {}).authorization || "").trim();
   const m = /^Bearer\s+(.+)$/i.exec(header);
-  return (m ? m[1] : header).trim();
+  if (m) return m[1].trim();
+  if (header) return header;
+  // Shortcuts' AI builder reliably writes URLs but often drops custom
+  // headers, so Siri endpoints also accept the token in the query
+  // (?token=... / ?key=... / ?access_token=...). Same secret, no header.
+  const q = req.query || {};
+  return String(q.token || q.key || q.access_token || "").trim();
 }
 
 export function checkDeviceToken(req) {

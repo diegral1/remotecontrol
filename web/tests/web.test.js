@@ -144,6 +144,16 @@ test("siri: bearer token reads a plain-text sentence; spoken POST enqueues", asy
   await siri(req({ method: "GET" }), res);
   assert.equal(res.statusCode, 401);
 
+  // Token in the URL query works too (AI builders drop custom headers
+  // but get URLs right), while wrong/missing tokens still 401.
+  res = mockRes();
+  await siri(req({ method: "GET", query: { token: "test-siri-token" } }), res);
+  assert.equal(res.statusCode, 200);
+
+  res = mockRes();
+  await siri(req({ method: "GET", query: { token: "wrong" } }), res);
+  assert.equal(res.statusCode, 401);
+
   // Tolerant Bearer parsing (Shortcuts/AI builders vary the format).
   for (const authorization of ["bearer test-siri-token", "Bearer  test-siri-token", "test-siri-token"]) {
     res = mockRes();
