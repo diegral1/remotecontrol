@@ -18,3 +18,5 @@ esp32_hub/sdkconfig
 esp32_hub/sdkconfig.old
 esp32_hub/sdkconfig.local
 esp32_hub/managed_components/
+.vercel
+.env*

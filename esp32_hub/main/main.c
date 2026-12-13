@@ -97,6 +97,12 @@ static int64_t s_ack_ms = 0;
 static uint32_t s_ack_seq = 0;
 static uint32_t s_cloud_ack_seq = 0;
 
+/* Cloud poll diagnostics, surfaced in build_esp_json (no serial needed). */
+static int s_poll_status = 0;
+static int s_poll_len = 0;
+static char s_poll_cmd[32] = "";
+static char s_poll_snippet[72] = "";
+
 static volatile bool s_wifi_connected = false;
 static EventGroupHandle_t s_wifi_events;
 #define WIFI_CONNECTED_BIT BIT0
@@ -390,6 +396,10 @@ static cJSON *build_esp_json(void)
     cJSON_AddNumberToObject(esp, "heap_free", (double)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(esp, "psram_free", (double)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     cJSON_AddStringToObject(esp, "fw", "hub-1.0");
+    cJSON_AddNumberToObject(esp, "poll_status", s_poll_status);
+    cJSON_AddNumberToObject(esp, "poll_len", s_poll_len);
+    cJSON_AddStringToObject(esp, "poll_cmd", s_poll_cmd);
+    cJSON_AddStringToObject(esp, "poll_snippet", s_poll_snippet);
     uint8_t mac[6];
     char mac_str[18] = "";
     if (esp_wifi_get_mac(WIFI_IF_STA, mac) == ESP_OK) {
@@ -590,10 +600,23 @@ static char *http_request(esp_http_client_method_t method, const char *path,
     esp_http_client_set_header(client, "Authorization", auth);
     if (body) {
         esp_http_client_set_header(client, "Content-Type", "application/json");
-        esp_http_client_set_post_field(client, body, strlen(body));
     }
 
-    esp_err_t err = esp_http_client_perform(client);
+    // NOTE: esp_http_client_perform() discards the response body when no
+    // event handler is installed (verified on hardware: GET polls came
+    // back with status 200 but an empty body, silently dropping every
+    // cloud command). Use open/fetch_headers/read instead.
+    int body_len = body ? (int)strlen(body) : 0;
+    esp_err_t err = esp_http_client_open(client, body_len);
+    if (err == ESP_OK && body_len > 0) {
+        int written = esp_http_client_write(client, body, body_len);
+        if (written < body_len) err = ESP_FAIL;
+    }
+    int total = -1;
+    if (err == ESP_OK) {
+        total = esp_http_client_fetch_headers(client);
+        if (total < 0) err = ESP_FAIL;
+    }
     int status = err == ESP_OK ? esp_http_client_get_status_code(client) : -1;
     if (status_out) *status_out = status;
 
@@ -618,6 +641,7 @@ static char *http_request(esp_http_client_method_t method, const char *path,
             }
             out[read_total] = '\0';
         }
+        esp_http_client_close(client);
     }
     esp_http_client_cleanup(client);
     return out;
@@ -694,9 +718,18 @@ static void cloud_task(void *arg)
 
         int status = 0;
         char *resp = http_request(HTTP_METHOD_GET, "/api/cmd?wait=8", NULL, 15000, &status);
+        s_poll_status = status;
+        s_poll_len = resp ? (int)strlen(resp) : -1;
+        s_poll_snippet[0] = '\0';
+        if (resp) strlcpy(s_poll_snippet, resp, sizeof(s_poll_snippet));
         if (resp && status >= 200 && status < 300) {
             cJSON *j = cJSON_Parse(resp);
             const char *cmd = j ? cJSON_GetStringValue(cJSON_GetObjectItem(j, "comando")) : NULL;
+            if (cmd) {
+                strlcpy(s_poll_cmd, cmd, sizeof(s_poll_cmd));
+            } else {
+                ESP_LOGW(TAG, "cloud poll unparseable resp len=%d snippet=%.72s", s_poll_len, s_poll_snippet);
+            }
             if (cmd && cmd[0] != '\0' && is_known_command(cmd)) {
                 char cmd_copy[32];
                 strlcpy(cmd_copy, cmd, sizeof(cmd_copy));

@@ -26,17 +26,22 @@ function mem() {
 }
 
 async function redis(command) {
-  const res = await fetch(REDIS_URL, {
+  // Path-style REST (documented for all commands). The generic JSON-body
+  // POST silently misbehaved for list commands in production (LPUSH/RPOP
+  // appeared to succeed but nothing was ever popped), while GET/SET
+  // worked -- so every command goes through the path form now, and an
+  // Upstash `error` field in a 200 response is fatal instead of ignored.
+  const path = command.map((c) => encodeURIComponent(String(c))).join("/");
+  const res = await fetch(`${REDIS_URL}/${path}`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${REDIS_TOKEN}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(command),
+    headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
   });
   if (!res.ok) throw new Error(`redis ${res.status}: ${await res.text()}`);
   const data = await res.json();
-  return data.result;
+  if (data && typeof data === "object" && "error" in data) {
+    throw new Error(`redis error: ${data.error}`);
+  }
+  return data && typeof data === "object" && "result" in data ? data.result : data;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -68,22 +73,33 @@ export async function cmdPush(item) {
 
 // Pop the oldest queued command, optionally waiting up to `waitSec` for one
 // (long-poll, mirroring the original panel's GET /cmd?wait=N contract).
+// NOTE: BRPOP over the generic Upstash REST command endpoint silently
+// returned null in production (verified 2026-12-13), so long-polling is
+// implemented as an RPOP loop inside the function (maxDuration 15s in
+// vercel.json; the hub asks for wait<=8).
 export async function cmdPopWait(waitSec = 0) {
-  if (storeConfigured()) {
-    if (waitSec > 0) {
-      const popped = await redis(["BRPOP", "rc:cmd", String(Math.trunc(waitSec))]);
-      return popped ? JSON.parse(popped[1]) : null;
-    }
-    const raw = await redis(["RPOP", "rc:cmd"]);
-    return raw ? JSON.parse(raw) : null;
-  }
-  const deadline = Date.now() + waitSec * 1000;
+  const deadline = Date.now() + Math.max(0, waitSec) * 1000;
   for (;;) {
-    const item = mem().cmd.shift() || null;
-    if (item) return item;
+    if (storeConfigured()) {
+      const raw = await redis(["RPOP", "rc:cmd"]);
+      if (raw) return JSON.parse(raw);
+    } else {
+      const item = mem().cmd.shift() || null;
+      if (item) return item;
+    }
     if (Date.now() >= deadline) return null;
-    await sleep(200);
+    await sleep(250);
   }
+}
+
+// Diagnostic snapshot of the command queue (device-token endpoint).
+export async function cmdDebug() {
+  if (storeConfigured()) {
+    const llen = await redis(["LLEN", "rc:cmd"]);
+    const items = await redis(["LRANGE", "rc:cmd", "0", "-1"]);
+    return { configured: true, llen, items };
+  }
+  return { configured: false, llen: mem().cmd.length, items: mem().cmd.map(String) };
 }
 
 export async function ackSet(ack) {
