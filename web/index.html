@@ -62,21 +62,19 @@
   <div id="content" class="hidden">
     <div class="grid">
       <div class="card"><div class="label">RAM</div><div class="value" id="ram">—</div><div class="detail" id="ramDetail"></div></div>
-      <div class="card"><div class="label">CPU</div><div class="value" id="cpu">—</div></div>
-      <div class="card"><div class="label">CPU TEMP</div><div class="value" id="cputemp">—</div></div>
-      <div class="card"><div class="label">T3 CODE</div><div class="value" id="t3state">—</div></div>
+      <div class="card"><div class="label">CPU</div><div class="value" id="cpu">—</div><div class="detail" id="cpuTemp"></div></div>
       <div class="card wide" id="gpuCard"><div class="label">GPU</div><div id="gpus"></div></div>
     </div>
-    <button class="btn primary" id="t3btn" onclick="t3()">…</button>
     <div class="toggle-row">
       <span>Black mode</span>
       <button id="sleepBtn" class="toggle" onclick="toggleSleep()" aria-pressed="false" aria-label="toggle black mode"><span class="knob"></span></button>
     </div>
-    <button class="btn" id="shutdownBtn" onclick="confirmShutdown()">Shut down</button>
+    <button class="btn" id="t3btn" onclick="t3()">…</button>
+    <button class="btn primary" id="shutdownBtn" onclick="confirmShutdown()">Shut down</button>
   </div>
 
   <div id="pcOff" class="hidden">
-    <button class="btn primary" onclick="cmd('wake','waking…')">Wake up</button>
+    <button class="btn" onclick="cmd('wake','waking…')">Wake up</button>
   </div>
 
   <div class="msg" id="msg"></div>
@@ -175,11 +173,10 @@ function refresh() {
       $('ramDetail').textContent = d.ram.used_mb + ' / ' + d.ram.total_mb + ' MB';
     }
     if (d.cpu_percent != null) $('cpu').innerHTML = Math.round(d.cpu_percent) + '<small>%</small>';
-    if (d.cpu_temp && d.cpu_temp.max != null) $('cputemp').innerHTML = Math.round(d.cpu_temp.max) + '<small>°C</small>';
-    $('t3state').textContent = d.t3_open ? 'open' : 'closed';
+    $('cpuTemp').textContent = (d.cpu_temp && d.cpu_temp.max != null) ? Math.round(d.cpu_temp.max) + '°C' : '';
 
+    $('gpuCard').classList.toggle('hidden', !(d.gpus && d.gpus.length));
     $('gpus').innerHTML = (d.gpus || [])
-      .filter(g => g.usage != null || g.temp != null)
       .map(g => `<div class="rowline"><span class="k">${g.type === 'nvidia' ? 'NVIDIA' : 'Intel'}</span><span>${g.usage != null ? Math.round(g.usage) + '%' : '—'}${g.temp != null ? ' · ' + Math.round(g.temp) + '°C' : ''}</span></div>`)
       .join('');
 
