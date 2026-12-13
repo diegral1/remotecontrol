@@ -223,4 +223,33 @@ tested and rejected. Commit numbers refer to the real history of `main`.
   always on); the phone/Tailscale path becomes the fallback, not the
   primary. Provisioning Upstash requires the account owner to accept
   marketplace terms once in the browser, then `vercel integration add
-  upstash/upstash-kv` + redeploy.
+  upstash/upstash-kv` + redeploy. (Done 2026-12-13; store confirmed
+  `upstash` in production. The REST transport is path-style: the
+  generic JSON-body POST silently dropped list commands and
+  `esp_http_client_perform()` discarded GET response bodies on the
+  ESP32 — both found by end-to-end tests, see esp32_hub/README.)
+
+---
+
+## ADR-016 — Siri moves to token-authenticated cloud/local endpoints; login PIN rate-limited
+
+(`web/api/siri.js`, `web/api/cmd.js?spoken=1`, `web/api/auth.js`,
+`esp32_hub` `/siri` + `/cmd?spoken=1`, env `SIRI_TOKEN`)
+
+- **Context:** after ADR-014 the old shortcuts pointed at the Android
+  server, which no longer receives agent status — `/siri` would always
+  say the PC is off and spoken commands queued into the void. The user
+  also asked for a 4-digit panel PIN (`3110`), which is enumerable
+  against a public URL in about a minute.
+- **Decision:** keep the spoken contract (plain-text sentences, the
+  exact `Sleep mode is on./off.` wording so the toggle shortcut's If
+  condition survives) but serve it from both new homes: cloud
+  `GET /api/siri` + `POST /api/cmd?spoken=1` behind a dedicated
+  `SIRI_TOKEN` bearer (separate from browser password and device
+  token), and the same routes on the ESP32 hub for the LAN. Browser
+  login gets a shared-store rate limit: 5 failed passwords per IP per
+  10 minutes → 429, counter cleared on success.
+- **Consequences:** shortcuts need a one-time URL+header update on the
+  iPhone (documented in `docs/SIRI-SHORTCUTS.md`); anywhere access no
+  longer depends on Tailscale or the phone. A short PIN is tolerable
+  only because of the lockout — a longer passphrase is still advised.

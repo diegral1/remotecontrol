@@ -32,6 +32,26 @@ export function deviceTokenConfigured() {
   return Boolean(process.env.ESP_DEVICE_TOKEN);
 }
 
+// Siri shortcuts carry their own bearer token (SIRI_TOKEN), kept separate
+// from both the browser password and the ESP32 device token.
+export function checkSiriToken(req) {
+  const header = (req.headers || {}).authorization || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  return safeEqual(token, process.env.SIRI_TOKEN);
+}
+
+export function clientIp(req) {
+  const fwd = ((req.headers || {})["x-forwarded-for"] || "").split(",")[0].trim();
+  if (fwd) return fwd;
+  return (req.socket && req.socket.remoteAddress) || "unknown";
+}
+
+export function text(res, status, body) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.end(body);
+}
+
 export function checkDeviceToken(req) {
   const header = (req.headers || {}).authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";

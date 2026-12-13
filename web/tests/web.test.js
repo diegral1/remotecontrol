@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 process.env.PANEL_PASSWORD = "test-password";
 process.env.SESSION_SECRET = "test-secret";
 process.env.ESP_DEVICE_TOKEN = "test-device-token";
+process.env.SIRI_TOKEN = "test-siri-token";
 delete process.env.UPSTASH_REDIS_REST_URL;
 delete process.env.UPSTASH_REDIS_REST_TOKEN;
 
@@ -11,6 +12,7 @@ const auth = (await import("../api/auth.js")).default;
 const status = (await import("../api/status.js")).default;
 const cmd = (await import("../api/cmd.js")).default;
 const ack = (await import("../api/ack.js")).default;
+const siri = (await import("../api/siri.js")).default;
 
 function mockRes() {
   return {
@@ -103,6 +105,40 @@ test("command queue: browser enqueues, device pops, ack round-trips", async () =
   res = mockRes();
   await ack(req({ method: "GET", headers: { cookie } }), res);
   assert.deepEqual(res.json().resultado, "sent");
+});
+
+test("siri: bearer token reads a plain-text sentence; spoken POST enqueues", async () => {
+  let res = mockRes();
+  await siri(req({ method: "GET", headers: { authorization: "Bearer test-siri-token" } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body, /PC is on\. RAM 42 percent\. CPU \? percent\./);
+  assert.match(res.body, /Sleep mode is off\./);
+
+  res = mockRes();
+  await siri(req({ method: "GET" }), res);
+  assert.equal(res.statusCode, 401);
+
+  res = mockRes();
+  await cmd(req({
+    method: "POST",
+    headers: { authorization: "Bearer test-siri-token" },
+    query: { spoken: "1" },
+    body: { comando: "cancelar" },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body, "Shutdown canceled.");
+});
+
+test("login rate limit: 5 failures from one IP lock out even the right password", async () => {
+  const ip = { "x-forwarded-for": "203.0.113.9" };
+  for (let i = 0; i < 5; i++) {
+    const res = mockRes();
+    await auth(req({ method: "POST", headers: ip, body: { password: "wrong" } }), res);
+    assert.equal(res.statusCode, 401);
+  }
+  const res = mockRes();
+  await auth(req({ method: "POST", headers: ip, body: { password: "test-password" } }), res);
+  assert.equal(res.statusCode, 429);
 });
 
 test("unknown commands are rejected", async () => {

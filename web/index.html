@@ -3,144 +3,181 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#050505">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <title>Remote Control</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23050505'/%3E%3Crect x='18' y='20' width='64' height='44' rx='5' fill='none' stroke='%2322d3ee' stroke-width='6'/%3E%3Cpath d='M10 74h80l-6-10H16z' fill='%2322d3ee'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23000'/%3E%3Crect x='18' y='20' width='64' height='44' rx='5' fill='none' stroke='%23fff' stroke-width='6'/%3E%3Cpath d='M10 74h80l-6-10H16z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-:root{
-  color-scheme:dark;
-  --void:#050505; --surface:#0a0a0a; --muted:#8a8a8a; --subtle:#d4d4d4;
-  --text:#fafafa; --accent:#22d3ee;
-  --line:rgb(250 250 250 / .06); --line-strong:rgb(250 250 250 / .1);
-  --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
-}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:var(--void)}
-body{margin:0;background:var(--void);color:var(--text);font-family:var(--font-mono);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;padding:0 1.25rem 3rem;overflow-x:hidden}
-::selection{background:var(--accent);color:#050505}
-a{color:var(--accent)}
-h1,h2,p{margin:0}
-.wrap{position:relative;width:100%;max-width:36rem;margin:0 auto;padding-top:1.5rem}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding-bottom:.35rem}
-h1{font-size:1.25rem;font-weight:400;letter-spacing:-.01em}
-h1 b{color:#fff;font-weight:400}
-.status{font-size:.8125rem;color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums}
-.status.online{color:var(--accent)}
-.clock{font-size:.75rem;color:var(--muted);margin-top:.35rem}
-.info{font-size:.75rem;color:var(--muted);margin-top:.25rem}
-.info b{color:#fff;font-weight:400}
-.section{font-size:.8125rem;font-weight:500;color:#fff;margin:2.5rem 0 .9rem;padding-top:1rem;border-top:1px solid var(--line)}
-.row{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:.65rem 0;border-bottom:1px solid var(--line)}
-.k{font-size:.8125rem;color:#fff;line-height:1.4}
-.k .sub{font-size:.75rem;color:#5c5c5c;display:block;line-height:1.4;margin-top:.1rem}
-.v{font-size:.9375rem;color:#fff;font-weight:400;font-variant-numeric:tabular-nums;text-align:right}
-.v small{font-size:.75rem;color:var(--muted)}
-.v.ram-detail{font-size:.75rem;color:var(--muted);text-align:left}
-.buttons{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.75rem}
-button{flex:1;min-width:8rem;padding:.8rem 1rem;font-size:.8125rem;font-family:inherit;letter-spacing:.01em;color:#fff;background:transparent;border:1px solid rgb(255 255 255 / .18);border-radius:.5rem;cursor:pointer;transition:color .2s ease,border-color .2s ease,background .2s ease,opacity .15s}
-button:hover:not(:disabled){color:var(--accent);border-color:var(--accent)}
-button:active:not(:disabled){color:#050505;background:var(--accent)}
-button:focus-visible{outline:1px solid var(--accent);outline-offset:2px}
-button:disabled{opacity:.35;cursor:default}
-button.primary{color:#050505;background:var(--accent);border-color:var(--accent)}
-button.primary:hover:not(:disabled){color:#050505}
-button.small{flex:0 0 auto;min-width:0;padding:.35rem .6rem;font-size:.75rem}
-.toggle{flex:none;min-width:0;width:44px;height:24px;padding:2px;border-radius:999px;border:1px solid rgb(255 255 255 / .18);background:transparent}
-.toggle .knob{display:block;width:18px;height:18px;border-radius:50%;background:#fafafa;transition:transform .25s var(--ease),background .25s}
-.toggle[aria-pressed="true"]{background:var(--accent);border-color:var(--accent)}
-.toggle[aria-pressed="true"] .knob{transform:translateX(20px);background:#050505}
-.msg{font-size:.75rem;color:var(--muted);margin-top:1.5rem;min-height:1.2em;text-align:center}
-.hidden{display:none !important}
-.modal{position:fixed;inset:0;background:rgb(5 5 5 / .92);display:flex;align-items:center;justify-content:center;padding:1.5rem;z-index:20}
-.modal .box{background:var(--surface);border:1px solid var(--line-strong);border-radius:.75rem;padding:1.75rem;max-width:22rem;width:100%;text-align:center}
-.modal h2{font-size:1.0625rem;margin-bottom:.6rem}
-.modal p{font-size:.8125rem;color:var(--muted);margin-bottom:1.25rem;line-height:1.6}
-#login{background:var(--void);z-index:30}
-#login input{width:100%;padding:.85rem 1rem;margin:.9rem 0 1rem;background:#0d0d0d;border:1px solid var(--line-strong);border-radius:.5rem;color:#fff;font-family:inherit;font-size:.9375rem}
-#login input:focus{outline:1px solid var(--accent)}
-.offline{text-align:center;padding:3.5rem 0}
-.offline .title{font-size:1.25rem;font-weight:500;margin-bottom:.5rem}
-.offline p{font-size:.8125rem;color:var(--muted)}
-@media (max-width:560px){.wrap{padding-top:2.5rem}}
+  :root{
+    --bg:#000; --panel:#0a0a0a; --line:rgba(255,255,255,.12); --line2:rgba(255,255,255,.22);
+    --text:#fff; --muted:#9a9a9a; --faint:#6b6b6b;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:var(--bg)}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--mono);-webkit-font-smoothing:antialiased;padding:0 1.25rem 3.5rem}
+  ::selection{background:#fff;color:#000}
+  button{font-family:var(--mono);cursor:pointer}
+  button:focus-visible,input:focus-visible{outline:1px solid #fff;outline-offset:2px}
+  .hidden{display:none !important}
+  .wrap{max-width:34rem;margin:0 auto}
+
+  /* ---------- landing header ---------- */
+  .topbar{display:flex;justify-content:space-between;align-items:center;padding:1.1rem 0}
+  .brand{font-size:.8rem;letter-spacing:.14em;color:var(--muted)}
+  .brand b{color:#fff;font-weight:600}
+  .hero{padding:2.2rem 0 1.6rem;text-align:left}
+  .hero h1{font-size:2rem;line-height:1.15;margin:0 0 .6rem;font-weight:600;letter-spacing:-.02em}
+  .hero p{margin:0;color:var(--muted);font-size:.85rem;line-height:1.6}
+  .hero .statusline{display:flex;align-items:center;gap:.55rem;margin-top:1.1rem;font-size:.8rem;letter-spacing:.18em}
+  .dot{width:.6rem;height:.6rem;border-radius:50%;border:1px solid #fff;background:transparent;flex:none}
+  .dot.on{background:#fff}
+  .statusline .sub{color:var(--faint);letter-spacing:.02em}
+
+  /* ---------- sections & cards ---------- */
+  .section{margin-top:2rem}
+  .section h2{font-size:.72rem;font-weight:400;letter-spacing:.22em;color:var(--faint);text-transform:uppercase;margin:0 0 .8rem}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:.9rem;padding:1rem 1.1rem}
+  .card .label{font-size:.7rem;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+  .card .value{font-size:1.55rem;margin-top:.35rem;font-variant-numeric:tabular-nums}
+  .card .value small{font-size:.8rem;color:var(--muted)}
+  .card .detail{font-size:.72rem;color:var(--faint);margin-top:.2rem}
+  .card.wide{grid-column:1 / -1}
+  .rowline{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.55rem 0;border-bottom:1px solid var(--line);font-size:.85rem}
+  .rowline:last-child{border-bottom:0}
+  .rowline .k{color:var(--muted)} .rowline .k .sub{display:block;font-size:.68rem;color:var(--faint)}
+  .rowline .v{font-variant-numeric:tabular-nums}
+
+  /* ---------- actions ---------- */
+  .btn{width:100%;padding:1rem;border-radius:.9rem;border:1px solid var(--line2);background:transparent;color:#fff;font-size:.95rem;transition:background .15s,color .15s}
+  .btn:hover:not(:disabled){border-color:#fff}
+  .btn:active:not(:disabled){background:#fff;color:#000}
+  .btn.primary{background:#fff;color:#000;border-color:#fff;font-weight:600}
+  .btn.primary:active:not(:disabled){background:#ddd;border-color:#ddd}
+  .btn:disabled{opacity:.35}
+  .btn-row{display:flex;gap:.6rem}
+  .btn.small{width:auto;padding:.4rem .7rem;font-size:.72rem;border-radius:.6rem}
+  .toggle-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;background:var(--panel);border:1px solid var(--line);border-radius:.9rem;padding:1rem 1.1rem}
+  .toggle-row .t{font-size:.95rem}
+  .toggle-row .s{font-size:.72rem;color:var(--muted);margin-top:.25rem;line-height:1.6}
+  .toggle{flex:none;width:52px;height:30px;border-radius:999px;border:1px solid var(--line2);background:transparent;padding:3px}
+  .toggle .knob{display:block;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .25s}
+  .toggle[aria-pressed="true"]{background:#fff}
+  .toggle[aria-pressed="true"] .knob{transform:translateX(22px);background:#000}
+  .msg{font-size:.78rem;color:var(--muted);min-height:1.2em;text-align:center;margin-top:1.2rem}
+  .footnote{margin-top:2.2rem;font-size:.72rem;color:var(--faint);line-height:1.8;text-align:center}
+  .footnote b{color:var(--muted);font-weight:400}
+
+  /* ---------- offline ---------- */
+  .offline{text-align:center;padding:3rem 0 1rem}
+  .offline .title{font-size:1.6rem;margin-bottom:.6rem}
+  .offline p{color:var(--muted);font-size:.85rem;line-height:1.7}
+
+  /* ---------- modal / login ---------- */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:1.5rem;z-index:20}
+  .modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:1rem;padding:1.8rem;max-width:21rem;width:100%}
+  .modal h3{margin:0 0 .5rem;font-size:1.1rem;font-weight:600}
+  .modal p{color:var(--muted);font-size:.82rem;line-height:1.7;margin:0 0 1.2rem}
+  .modal .btn-row .btn{font-size:.85rem;padding:.8rem}
+  #login .brand{font-size:.72rem;color:var(--faint);letter-spacing:.22em;margin-bottom:1.4rem}
+  #login h3{font-size:1.5rem;margin-bottom:.4rem}
+  #login p{margin-bottom:1.1rem}
+  #login input{width:100%;padding:.9rem 1rem;margin-bottom:.8rem;background:#000;border:1px solid var(--line2);border-radius:.7rem;color:#fff;font-family:var(--mono);font-size:1rem}
+  @media (max-width:480px){ .hero h1{font-size:1.6rem} .grid{grid-template-columns:1fr 1fr} }
 </style>
 </head>
 <body>
-
 <div class="wrap">
-  <header>
-    <h1>remote<b>_control</b></h1>
-    <span style="display:flex;gap:.5rem;align-items:center">
-      <span class="status" id="status">…</span>
-      <button class="small" id="logoutBtn" onclick="logout()" hidden>log out</button>
-    </span>
-  </header>
-  <div class="clock" id="clock"></div>
-  <div class="info" id="info"></div>
-  <div class="info" id="espInfo"></div>
+  <div class="topbar">
+    <div class="brand">remote<b>_control</b></div>
+    <button class="btn small" id="logoutBtn" onclick="logout()" hidden>log out</button>
+  </div>
+
+  <div class="hero">
+    <h1 id="heroTitle">Tu PC, desde<br>cualquier lugar.</h1>
+    <p id="heroSub">Estado en vivo, encendido remoto y control de T3 Code — vía tu hub ESP32 en casa.</p>
+    <div class="statusline">
+      <span class="dot" id="statusDot"></span>
+      <span id="status">checking…</span>
+      <span class="sub" id="clock"></span>
+    </div>
+  </div>
 
   <div id="content" class="hidden">
-    <div class="row"><span class="k">ram<span class="sub" id="ramDetail"></span></span><span class="v" id="ram">—</span></div>
-    <div class="row"><span class="k">cpu</span><span class="v" id="cpu">—</span></div>
-    <div id="gpus"></div>
-    <div class="row"><span class="k">cpu temp</span><span class="v" id="cputemp">—</span></div>
-
-    <div class="buttons">
-      <button id="t3btn" onclick="t3()">…</button>
+    <div class="section">
+      <h2>PC · <span id="hostname">—</span></h2>
+      <div class="grid">
+        <div class="card">
+          <div class="label">RAM</div>
+          <div class="value" id="ram">—</div>
+          <div class="detail" id="ramDetail"></div>
+        </div>
+        <div class="card">
+          <div class="label">CPU</div>
+          <div class="value" id="cpu">—</div>
+          <div class="detail" id="cpuDetail"></div>
+        </div>
+        <div class="card">
+          <div class="label">CPU temp</div>
+          <div class="value" id="cputemp">—</div>
+        </div>
+        <div class="card">
+          <div class="label">T3 Code</div>
+          <div class="value" id="t3state">—</div>
+        </div>
+        <div class="card wide" id="gpuCard">
+          <div class="label">GPU</div>
+          <div id="gpus"></div>
+        </div>
+      </div>
     </div>
 
-    <div class="row" style="align-items:center;margin-top:.75rem">
-      <span class="k">sleep mode</span>
-      <button id="sleepBtn" class="toggle" onclick="toggleSleep()" aria-pressed="false"><span class="knob"></span></button>
-    </div>
-    <div class="buttons">
-      <button id="shutdownBtn" onclick="confirmShutdown()">shut down</button>
+    <div class="section">
+      <h2>Control</h2>
+      <button class="btn primary" id="t3btn" onclick="t3()">…</button>
+      <div style="height:.6rem"></div>
+      <div class="toggle-row">
+        <div>
+          <div class="t">Blackout theme</div>
+          <div class="s">Tu Super+W: brillo, volumen y RGB a cero.<br>Apágalo para restaurar todo.</div>
+        </div>
+        <button id="sleepBtn" class="toggle" onclick="toggleSleep()" aria-pressed="false" aria-label="toggle blackout theme"><span class="knob"></span></button>
+      </div>
+      <div style="height:.6rem"></div>
+      <button class="btn" id="shutdownBtn" onclick="confirmShutdown()">Shut down PC</button>
     </div>
   </div>
 
   <div id="pcOff" class="offline hidden">
-    <div class="title">pc is off</div>
-    <p>No connection to the PC. The ESP32 hub is what sends the wake packet.</p>
-    <div class="buttons" style="justify-content:center">
-      <button class="primary" style="flex:0 1 14rem" onclick="cmd('wake','sending magic packet…')">wake up</button>
-    </div>
+    <div class="title">PC is off</div>
+    <p>Sin conexión con la PC.<br>El hub ESP32 manda el Wake-on-LAN por la red de casa.</p>
+    <div style="height:1.2rem"></div>
+    <button class="btn primary" style="max-width:16rem;margin:0 auto" onclick="cmd('wake','sending magic packet…')">Wake up</button>
   </div>
 
-  <div id="tvSection" class="hidden">
-    <div class="section">tv · samsung (esp32 ir)</div>
-    <div class="buttons">
-      <button onclick="cmd('tv-power','tv power…')">power</button>
-      <button onclick="cmd('tv-source','tv source…')">source</button>
-      <button onclick="cmd('tv-mute','tv mute…')">mute</button>
-    </div>
-    <div class="buttons">
-      <button onclick="cmd('tv-vol-up','volume up…')">vol +</button>
-      <button onclick="cmd('tv-vol-down','volume down…')">vol −</button>
-      <button onclick="cmd('tv-ch-up','channel up…')">ch +</button>
-      <button onclick="cmd('tv-ch-down','channel down…')">ch −</button>
-    </div>
-  </div>
-
+  <div class="footnote" id="footnote"></div>
   <div class="msg" id="msg"></div>
 </div>
 
 <div class="modal hidden" id="modal">
   <div class="box" onclick="event.stopPropagation()">
-    <h2>shut down the pc?</h2>
-    <p>This will power off the PC immediately.</p>
-    <div class="buttons">
-      <button onclick="closeModal()">cancel</button>
-      <button class="primary" onclick="shutdown()">shut down</button>
+    <h3>Shut down the PC?</h3>
+    <p>This powers off immediately. Your blackout theme state is saved first.</p>
+    <div class="btn-row">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn primary" onclick="shutdown()">Shut down</button>
     </div>
   </div>
 </div>
 
 <div class="modal hidden" id="login">
   <form class="box" id="loginForm" onclick="event.stopPropagation()">
-    <h2>remote_control</h2>
-    <p>Password</p>
-    <input type="password" id="password" autocomplete="current-password" required>
-    <div class="buttons"><button class="primary" type="submit">log in</button></div>
+    <div class="brand">REMOTE_CONTROL</div>
+    <h3>Welcome back.</h3>
+    <p>Enter your PIN to open the panel.</p>
+    <input type="password" id="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" required>
+    <button class="btn primary" type="submit">Log in</button>
     <p class="msg" id="loginMsg" style="margin-top:1rem"></p>
   </form>
 </div>
@@ -162,13 +199,11 @@ function showLogin(msg) {
   $('password').value = '';
   $('password').focus();
 }
-
 function hideLogin() {
   authenticated = true;
   $('login').classList.add('hidden');
   $('logoutBtn').hidden = false;
 }
-
 $('loginForm').addEventListener('submit', e => {
   e.preventDefault();
   fetch('/api/auth', {
@@ -176,14 +211,18 @@ $('loginForm').addEventListener('submit', e => {
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({password: $('password').value}),
   }).then(r => {
-    if (!r.ok) throw new Error('wrong password');
+    if (r.status === 429) throw new Error('too many attempts — wait a few minutes');
+    if (!r.ok) throw new Error('wrong pin');
     hideLogin();
     refresh();
   }).catch(err => { $('loginMsg').textContent = 'Error: ' + err.message; });
 });
+function logout() { fetch('/api/logout', {method: 'POST'}).finally(() => showLogin()); }
 
-function logout() {
-  fetch('/api/logout', {method: 'POST'}).finally(() => showLogin());
+function fmtUptime(s) {
+  if (s == null) return '';
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h > 0 ? h + 'h ' + m + 'm up' : m + 'm up';
 }
 
 function refresh() {
@@ -193,44 +232,47 @@ function refresh() {
     return r.json();
   }).then(d => {
     const online = !!d.recibido_en_celular && (Date.now() - (d.recibido_ts || 0) * 1000) < TIMEOUT;
-    const s = $('status');
-    s.textContent = online ? '● online' : '○ offline';
-    s.classList.toggle('online', online);
+    $('status').textContent = online ? 'ONLINE' : 'OFFLINE';
+    $('statusDot').classList.toggle('on', online);
     $('content').classList.toggle('hidden', !online);
     $('pcOff').classList.toggle('hidden', online);
-    $('tvSection').classList.toggle('hidden', false);
+    $('heroTitle').innerHTML = online ? 'Tu PC está<br>encendida.' : 'Tu PC está<br>apagada.';
+    $('heroSub').textContent = online
+      ? 'Estado en vivo vía tu hub ESP32. Todo sigue vivo aunque cierres esta pestaña.'
+      : 'Despiértala con un toque — el hub manda el Wake-on-LAN por tu red de casa.';
 
     const esp = d.esp || null;
-    if (esp) {
-      const up = esp.uptime_s != null ? Math.floor(esp.uptime_s / 3600) + 'h up' : '';
-      $('espInfo').textContent = 'esp32 · ' + [esp.ip, esp.rssi != null ? esp.rssi + ' dBm' : '', up].filter(Boolean).join(' · ');
-    }
+    $('footnote').innerHTML = esp
+      ? 'hub <b>esp32</b> · ' + [esp.ip, esp.rssi != null ? esp.rssi + ' dBm' : '', fmtUptime(esp.uptime_s)].filter(Boolean).join(' · ')
+      : '';
 
     if (!online) return;
+    $('hostname').textContent = d.hostname || '—';
     if (d.ram) {
       $('ram').innerHTML = d.ram.percent + '<small>%</small>';
       $('ramDetail').textContent = d.ram.used_mb + ' / ' + d.ram.total_mb + ' MB';
     }
-    if (d.cpu_percent != null) $('cpu').innerHTML = d.cpu_percent + '<small>%</small>';
+    if (d.cpu_percent != null) $('cpu').innerHTML = Math.round(d.cpu_percent) + '<small>%</small>';
+    $('cpuDetail').textContent = d.ip || '';
     if (d.cpu_temp && d.cpu_temp.max != null) $('cputemp').innerHTML = Math.round(d.cpu_temp.max) + '<small>°C</small>';
+    $('t3state').textContent = d.t3_open ? 'abierto' : 'cerrado';
 
     $('gpus').innerHTML = (d.gpus || []).map(g => {
-      const label = g.type === 'nvidia' ? 'nvidia gpu' : 'intel gpu';
-      return `<div class="row"><span class="k">${label}<span class="sub">${g.name || ''}</span></span><span class="v">${g.usage != null ? Math.round(g.usage) + '<small>%</small>' : '—'}</span></div>`;
+      const label = g.type === 'nvidia' ? 'NVIDIA' : 'Intel';
+      return `<div class="rowline"><span class="k">${label}<span class="sub">${g.name || ''}</span></span><span class="v">${g.usage != null ? Math.round(g.usage) + '% · ' : ''}${g.temp != null ? Math.round(g.temp) + '°C' : '—'}</span></div>`;
     }).join('');
 
-    $('info').innerHTML = '<b>' + (d.hostname || '?') + '</b> · ' + (d.ip || '?');
-
     const t = $('t3btn');
-    t.textContent = d.t3_open ? 'close t3 code' : 'open t3 code';
+    t.textContent = d.t3_open ? 'Close T3 Code' : 'Open T3 Code';
     t.dataset.action = d.t3_open ? 't3-close' : 't3-open';
+    // El toggle refleja el estado REAL del blackout, nunca uno local.
     $('sleepBtn').setAttribute('aria-pressed', String(!!d.sleep_active));
 
     if (d.ack && d.ack.resultado) $('msg').textContent = 'last: ' + d.ack.comando + ' — ' + d.ack.resultado;
   }).catch(err => {
     if (err.message === 'unauthorized') { showLogin(); return; }
-    $('status').textContent = '○ offline';
-    $('status').classList.remove('online');
+    $('status').textContent = 'OFFLINE';
+    $('statusDot').classList.remove('on');
     $('content').classList.add('hidden');
     $('pcOff').classList.remove('hidden');
   });
@@ -242,7 +284,7 @@ function cmd(c, m) {
     .then(r => {
       if (r.status === 401) throw new Error('unauthorized');
       if (!r.ok) return r.json().then(j => { throw new Error(j.error || 'error'); });
-      $('msg').textContent = '✓ queued: ' + m;
+      $('msg').textContent = '✓ ' + m.replace('…', '');
       setTimeout(refresh, 800);
     })
     .catch(e => {
@@ -257,10 +299,10 @@ function t3() { const b = $('t3btn'); cmd(b.dataset.action, b.dataset.action ===
 function toggleSleep() {
   const b = $('sleepBtn');
   const turningOn = b.getAttribute('aria-pressed') !== 'true';
-  cmd(turningOn ? 'sleep-on' : 'sleep-off', turningOn ? 'sleep mode on…' : 'sleep mode off…');
+  cmd(turningOn ? 'sleep-on' : 'sleep-off', turningOn ? 'blackout on…' : 'blackout off…');
 }
 
-function tickClock() { $('clock').textContent = new Date().toLocaleString(); }
+function tickClock() { $('clock').textContent = new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); }
 let timer = null;
 function startPolling() { if (timer == null) timer = setInterval(() => { tickClock(); refresh(); }, 2000); }
 function stopPolling() { clearInterval(timer); timer = null; }
@@ -270,7 +312,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 tickClock();
-// Probe session first: 401 -> login overlay, 200 -> straight into the panel.
 fetch('/api/status', {cache: 'no-store'}).then(r => {
   if (r.status === 401) { showLogin(); return; }
   hideLogin();

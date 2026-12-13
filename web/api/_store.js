@@ -21,8 +21,41 @@ export function storeConfigured() {
 }
 
 function mem() {
-  if (!globalThis.__rcMem) globalThis.__rcMem = { state: null, cmd: [], ack: null };
+  if (!globalThis.__rcMem) globalThis.__rcMem = { state: null, cmd: [], ack: null, counters: {} };
   return globalThis.__rcMem;
+}
+
+// Login-attempt counters (rate limiting). Redis: INCR + EXPIRE on first
+// hit. Memory fallback mirrors the same semantics per instance.
+export async function counterGet(key) {
+  if (storeConfigured()) {
+    const raw = await redis(["GET", key]);
+    return raw ? Number(raw) || 0 : 0;
+  }
+  const c = mem().counters[key];
+  if (!c || c.exp < Date.now()) {
+    delete mem().counters[key];
+    return 0;
+  }
+  return c.v;
+}
+
+export async function counterIncr(key, ttlSec) {
+  if (storeConfigured()) {
+    const n = await redis(["INCR", key]);
+    if (n === 1) await redis(["EXPIRE", key, String(ttlSec)]);
+    return n;
+  }
+  const now = Date.now();
+  let c = mem().counters[key];
+  if (!c || c.exp < now) c = mem().counters[key] = { v: 0, exp: now + ttlSec * 1000 };
+  c.v += 1;
+  return c.v;
+}
+
+export async function counterDel(key) {
+  if (storeConfigured()) await redis(["DEL", key]);
+  else delete mem().counters[key];
 }
 
 async function redis(command) {

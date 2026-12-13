@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { checkDeviceToken, json, readBody, requireDevice, requireUser } from "./_auth.js";
+import { checkDeviceToken, checkSession, checkSiriToken, json, readBody, requireDevice, requireUser, text } from "./_auth.js";
 import { ackSet, cmdPopWait, cmdPush, stateGet, stateSet } from "./_store.js";
 
 // Browser:  POST {comando, ts?}  -> enqueue (session required)
@@ -32,10 +32,19 @@ export default async function handler(req, res) {
   }
 
   if (req.method === "POST") {
-    if (!requireUser(req, res)) return;
+    // Siri mode (?spoken=1): session cookie OR Siri bearer token, and a
+    // plain-text reply sentence instead of JSON (what "Speak Text" wants).
+    const spoken = ((req.query || {}).spoken || "") === "1";
+    if (spoken) {
+      if (!checkSession(req) && !checkSiriToken(req)) return text(res, 401, "Unauthorized.");
+    } else if (!requireUser(req, res)) {
+      return;
+    }
     const body = await readBody(req);
     if (!CMD_VALUES.includes(body.comando)) {
-      return json(res, 400, { error: "unknown command", valid: CMD_VALUES });
+      return spoken
+        ? text(res, 400, "Unknown command.")
+        : json(res, 400, { error: "unknown command", valid: CMD_VALUES });
     }
     const item = {
       comando: body.comando,
@@ -44,6 +53,18 @@ export default async function handler(req, res) {
       exp: Date.now() + COMMAND_TTL_MS,
     };
     await cmdPush(item);
+    if (spoken) {
+      const replies = {
+        wake: "Wake command queued.",
+        shutdown: "Shutdown command queued.",
+        cancelar: "Shutdown canceled.",
+        "t3-open": "Opening T3 Code.",
+        "t3-close": "Closing T3 Code.",
+        "sleep-on": "Sleep mode on.",
+        "sleep-off": "Sleep mode off.",
+      };
+      return text(res, 200, replies[body.comando] || "Command queued.");
+    }
     return json(res, 200, { ok: true, item });
   }
 

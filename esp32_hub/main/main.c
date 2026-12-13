@@ -479,12 +479,30 @@ static esp_err_t cmd_post_handler(httpd_req_t *req)
     if (cJSON_IsNumber(ts)) ts_d = ts->valuedouble;
     cJSON_Delete(j);
 
+    bool spoken = strstr(req->uri, "spoken=1") != NULL;
     if (cmd[0] == '\0' || !is_known_command(cmd)) {
+        if (spoken) {
+            httpd_resp_set_type(req, "text/plain; charset=utf-8");
+            httpd_resp_set_status(req, "400 Bad Request");
+            return httpd_resp_send(req, "Unknown command.", HTTPD_RESP_USE_STRLEN);
+        }
         return send_json(req, 400, "{\"error\":\"unknown command\"}");
     }
     char result[64];
     int64_t cmd_ts = ts_d > 0 ? (int64_t)ts_d : system_now_ms();
     route_command(cmd, cmd_ts, result, sizeof(result));
+    if (spoken) {
+        const char *sentence = "Command queued.";
+        if (strcmp(cmd, "wake") == 0) sentence = "Wake command sent.";
+        else if (strcmp(cmd, "shutdown") == 0) sentence = "Shutdown command queued.";
+        else if (strcmp(cmd, "cancelar") == 0) sentence = "Shutdown canceled.";
+        else if (strcmp(cmd, "t3-open") == 0) sentence = "Opening T3 Code.";
+        else if (strcmp(cmd, "t3-close") == 0) sentence = "Closing T3 Code.";
+        else if (strcmp(cmd, "sleep-on") == 0) sentence = "Sleep mode on.";
+        else if (strcmp(cmd, "sleep-off") == 0) sentence = "Sleep mode off.";
+        httpd_resp_set_type(req, "text/plain; charset=utf-8");
+        return httpd_resp_send(req, sentence, HTTPD_RESP_USE_STRLEN);
+    }
     char resp[128];
     snprintf(resp, sizeof(resp), "{\"ok\":true,\"resultado\":\"%s\"}", result);
     return send_json(req, 200, resp);
@@ -533,6 +551,46 @@ static esp_err_t cmd_ack_handler(httpd_req_t *req)
     return send_json(req, 200, "{\"ok\":true}");
 }
 
+// Siri: one plain-text sentence from the cached PC status. The wording
+// intentionally contains "Sleep mode is on./off." so the existing
+// "Modo dormir" shortcut If-condition keeps working.
+static esp_err_t siri_get_handler(httpd_req_t *req)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    char *copy = s_pc_json ? strdup(s_pc_json) : NULL;
+    int64_t received = s_pc_received_ms;
+    xSemaphoreGive(s_lock);
+
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    bool fresh = received > 0 && (system_now_ms() - received) < 15000;
+    cJSON *pc = copy ? cJSON_Parse(copy) : NULL;
+    free(copy);
+    if (!fresh || !pc) {
+        if (pc) cJSON_Delete(pc);
+        return httpd_resp_send(req, "PC is off.", HTTPD_RESP_USE_STRLEN);
+    }
+
+    int ram = -1, cpu = -1;
+    cJSON *ram_obj = cJSON_GetObjectItem(pc, "ram");
+    if (ram_obj) {
+        cJSON *pct = cJSON_GetObjectItem(ram_obj, "percent");
+        if (cJSON_IsNumber(pct)) ram = (int)(pct->valuedouble + 0.5);
+    }
+    cJSON *cpu_obj = cJSON_GetObjectItem(pc, "cpu_percent");
+    if (cJSON_IsNumber(cpu_obj)) cpu = (int)(cpu_obj->valuedouble + 0.5);
+    bool t3 = cJSON_IsTrue(cJSON_GetObjectItem(pc, "t3_open"));
+    bool slp = cJSON_IsTrue(cJSON_GetObjectItem(pc, "sleep_active"));
+    cJSON_Delete(pc);
+
+    char sentence[192];
+    snprintf(sentence, sizeof(sentence),
+             "PC is on. RAM %d percent. CPU %d percent. %s %s",
+             ram, cpu,
+             t3 ? "T3 Code is open." : "T3 Code is closed.",
+             slp ? "Sleep mode is on." : "Sleep mode is off.");
+    return httpd_resp_send(req, sentence, HTTPD_RESP_USE_STRLEN);
+}
+
 static esp_err_t root_handler(httpd_req_t *req)
 {
     cJSON *root = cJSON_CreateObject();
@@ -567,6 +625,8 @@ static httpd_handle_t start_http_server(void)
         {.uri = "/api/cmd", .method = HTTP_POST, .handler = cmd_post_handler},
         {.uri = "/cmd/ack", .method = HTTP_POST, .handler = cmd_ack_handler},
         {.uri = "/api/cmd/ack", .method = HTTP_POST, .handler = cmd_ack_handler},
+        {.uri = "/siri", .method = HTTP_GET, .handler = siri_get_handler},
+        {.uri = "/api/siri", .method = HTTP_GET, .handler = siri_get_handler},
     };
     for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
         httpd_register_uri_handler(server, &routes[i]);

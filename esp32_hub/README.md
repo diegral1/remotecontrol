@@ -59,6 +59,8 @@ esptool --chip esp32s3 -p /dev/ttyACM0 write-flash 0x9000 build/hub-nvs.bin
 | GET | `/cmd?wait=N` | PC agent long-poll |
 | POST | `/cmd` | queue/execute `{comando, ts}` |
 | POST | `/cmd/ack` | PC agent result |
+| GET | `/siri` | Plain-text status sentence for Siri Shortcuts |
+| POST | `/cmd?spoken=1` | Same routing, plain-text spoken reply |
 
 `/api/...` aliases are registered too. `recibido_ts` on the hub is
 seconds since boot (no SNTP yet); freshness for the web UI is computed
