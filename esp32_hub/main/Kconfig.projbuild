@@ -1,0 +1,23 @@
+menu "RemoteControl Hub"
+
+    config HUB_CLOUD_BASE_URL
+        string "Cloud relay base URL (Vercel)"
+        default "https://remote.gotors.dev"
+        help
+            The ESP32 polls this URL for commands and uploads status.
+            No trailing slash.
+
+    config HUB_PC_MAC
+        string "PC MAC address for Wake-on-LAN"
+        default "d8:bb:c1:22:1a:d1"
+
+    config HUB_IR_GPIO
+        int "IR LED GPIO (via transistor)"
+        default 17
+        range 0 48
+        help
+            GPIO driving the IR LED transistor base through a 1k resistor.
+            Avoid strapping pins and GPIO 19/20 (native USB) and 33-37
+            (octal PSRAM on this module).
+
+endmenu

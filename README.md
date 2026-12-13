@@ -1,11 +1,20 @@
 # Remote Control
 
-Minimal monochrome web panel served from an Android phone (Termux) over Tailscale.
-It shows the PC status and can wake it (Wake-on-LAN), shut it down, and open/close T3 Code.
+Minimal monochrome web panel. **v2 (current):** an always-on ESP32-S3 hub
+at home serves the panel API on the LAN, executes Wake-on-LAN and Samsung
+TV IR, and relays everything to the public panel at
+https://remote.gotors.dev (Vercel, password login). The PC agent reports
+status and executes desktop commands (shutdown, T3 Code, sleep mode).
+See [docs/ARCHITECTURE_V2.md](docs/ARCHITECTURE_V2.md).
+
+v1 (legacy, kept as rollback): panel served from an Android phone
+(Termux) over Tailscale. See `panel_celular/` and ADR-001…013 below.
 
 ## Structure
-- `panel_celular/` — Python server + HTML + wol.py + auto-deploy + boot script
-- `panel_pc/` — PC agent (RAM, CPU, GPU usage/temps, T3 Code, commands)
+- `web/` — Vercel app for remote.gotors.dev (static UI + API functions, Upstash state/queue)
+- `esp32_hub/` — ESP32-S3 ESP-IDF firmware: local panel API, WoL, Samsung IR (RMT), cloud relay
+- `panel_celular/` — legacy Python server + HTML + wol.py + auto-deploy (Android Termux, fallback)
+- `panel_pc/` — PC agent (RAM, CPU, GPU usage/temps, T3 Code, commands); `PANEL_URL=http://panel.local`
 
 ## Documentation / for agents
 

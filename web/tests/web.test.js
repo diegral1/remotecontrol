@@ -1,0 +1,116 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+process.env.PANEL_PASSWORD = "test-password";
+process.env.SESSION_SECRET = "test-secret";
+process.env.ESP_DEVICE_TOKEN = "test-device-token";
+delete process.env.UPSTASH_REDIS_REST_URL;
+delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+const auth = (await import("../api/auth.js")).default;
+const status = (await import("../api/status.js")).default;
+const cmd = (await import("../api/cmd.js")).default;
+const ack = (await import("../api/ack.js")).default;
+
+function mockRes() {
+  return {
+    statusCode: 0,
+    headers: {},
+    body: "",
+    setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
+    end(data) { this.body = data || ""; },
+    json() { return this.body ? JSON.parse(this.body) : {}; },
+  };
+}
+
+function req({ method = "GET", headers = {}, query = {}, body } = {}) {
+  return { method, headers, query, body };
+}
+
+let cookie = "";
+
+test("login flow: wrong password rejected, right password issues cookie", async () => {
+  let res = mockRes();
+  await auth(req({ method: "POST", body: { password: "nope" } }), res);
+  assert.equal(res.statusCode, 401);
+
+  res = mockRes();
+  await auth(req({ method: "POST", body: { password: "test-password" } }), res);
+  assert.equal(res.statusCode, 200);
+  cookie = res.headers["set-cookie"].split(";")[0];
+  assert.ok(cookie.startsWith("rc_session="));
+});
+
+test("browser endpoints require the session cookie", async () => {
+  const res = mockRes();
+  await status(req({ method: "GET" }), res);
+  assert.equal(res.statusCode, 401);
+});
+
+test("device token gates status upload; browser sees flattened state", async () => {
+  let res = mockRes();
+  await status(req({ method: "POST", body: { pc: { hostname: "cachyos" } } }), res);
+  assert.equal(res.statusCode, 401);
+
+  res = mockRes();
+  await status(req({
+    method: "POST",
+    headers: { authorization: "Bearer test-device-token" },
+    body: {
+      pc: { hostname: "cachyos", ip: "192.168.1.44", ram: { percent: 42 } },
+      esp: { ip: "192.168.1.50", rssi: -55, uptime_s: 3600 },
+    },
+  }), res);
+  assert.equal(res.statusCode, 200);
+
+  res = mockRes();
+  await status(req({ method: "GET", headers: { cookie } }), res);
+  assert.equal(res.statusCode, 200);
+  const data = res.json();
+  assert.equal(data.hostname, "cachyos");
+  assert.equal(data.recibido_en_celular, true);
+  assert.equal(data.esp.ip, "192.168.1.50");
+  assert.equal(data.store, "memory");
+});
+
+test("command queue: browser enqueues, device pops, ack round-trips", async () => {
+  let res = mockRes();
+  await cmd(req({
+    method: "POST",
+    headers: { cookie },
+    body: { comando: "tv-power", ts: 123 },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().item.comando, "tv-power");
+
+  res = mockRes();
+  await cmd(req({
+    method: "GET",
+    headers: { authorization: "Bearer test-device-token" },
+    query: { wait: "0" },
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().comando, "tv-power");
+
+  res = mockRes();
+  await cmd(req({
+    method: "POST",
+    headers: { authorization: "Bearer test-device-token" },
+    body: { comando: "tv-power", resultado: "sent" },
+  }), res);
+  assert.equal(res.statusCode, 200);
+
+  res = mockRes();
+  await ack(req({ method: "GET", headers: { cookie } }), res);
+  assert.deepEqual(res.json().resultado, "sent");
+});
+
+test("unknown commands are rejected", async () => {
+  const res = mockRes();
+  await cmd(req({
+    method: "POST",
+    headers: { cookie },
+    body: { comando: "rm-rf" },
+  }), res);
+  assert.equal(res.statusCode, 400);
+});

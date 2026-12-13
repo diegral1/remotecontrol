@@ -7,3 +7,14 @@ version.json
 .deploy/
 *.new
 __pycache__/
+# v2 (web + esp32 hub): secrets and tooling output never enter git
+.secrets/
+.vercel/
+.env.local
+.env*.local
+web/.vercel/
+esp32_hub/build/
+esp32_hub/sdkconfig
+esp32_hub/sdkconfig.old
+esp32_hub/sdkconfig.local
+esp32_hub/managed_components/

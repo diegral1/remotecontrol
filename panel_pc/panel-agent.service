@@ -1,11 +1,11 @@
 [Unit]
-Description=Agente del panel de control (envia estado al celular)
+Description=Agente del panel de control (envia estado al hub ESP32)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-Environment=PANEL_URL=http://100.113.245.28:8080
+Environment=PANEL_URL=http://panel.local
 Environment=PC_MAC=d8:bb:c1:22:1a:d1
 WorkingDirectory=/usr/local/lib/panel-pc
 ExecStart=/usr/bin/python3 /usr/local/lib/panel-pc/agent.py

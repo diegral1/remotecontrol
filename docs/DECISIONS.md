@@ -175,3 +175,52 @@ tested and rejected. Commit numbers refer to the real history of `main`.
   HTTP address. Web Push / Dynamic Island were evaluated and deliberately
   excluded: they need a secure origin, extra crypto and a proxy that would fail
   exactly when the PC is off, so they are not worth the complexity here.
+
+---
+
+## ADR-014 — ESP32-S3 hub replaces the Android Termux server
+
+(`esp32_hub/`, `panel_pc/agent.py` default `PANEL_URL=http://panel.local`)
+
+- **Context:** the phone-as-server needed `termux-wake-lock`, fought
+  Android background kills, had a swelling-prone battery on 24/7 charge,
+  and its battery-as-UPS argument was void (router + PC lose power in the
+  same outage, so no WoL path exists anyway). It also sat next to the PC,
+  useless for IR line-of-sight to the TV.
+- **Decision:** an ESP32-S3 (ESP-IDF) always-on hub next to the TV becomes
+  the panel server: same HTTP contract for the PC agent (`/status`,
+  `/cmd?wait=`, `/cmd/ack`), executes `wake` itself (WoL UDP) and `tv-*`
+  (Samsung IR via RMT, 38 kHz, duty fraction 0.33), forwards desktop
+  commands to the PC agent's local long-poll. The Android is retired from
+  server duty (optional PhoneBox desk panel / sensor role). Legacy
+  `panel_celular/` stays untouched as rollback (repoint `PANEL_URL` to
+  the phone IP and restart the user service).
+- **Consequences:** ~0.4 W server that reboots in seconds after an outage
+  and reconnects Wi-Fi by itself; no Tailscale client on the ESP32, so
+  remote access moves to the ADR-015 relay. UART USB-C port (CH343) is
+  the debug path of record — the native USB resets into DOWNLOAD mode
+  under esptool/monitor toggles (EPROTO on MicroPython CDC).
+
+## ADR-015 — Vercel panel with device-token relay + Upstash queue
+
+(`web/`, project `remote`, domain `remote.gotors.dev`, `rootDirectory=web`)
+
+- **Context:** a public panel should be reachable from anywhere, but
+  Vercel functions cannot reach a device behind home NAT, and cannot send
+  WoL/IR on the LAN. Serverless functions also share no memory between
+  instances, so a Termux-style in-memory server does not port.
+- **Decision:** static UI + Node API functions on Vercel. Browser login
+  uses `PANEL_PASSWORD` (server-side check, signed HttpOnly cookie). The
+  ESP32 hub uses a separate `ESP_DEVICE_TOKEN` (Bearer) to long-poll
+  `GET /api/cmd?wait=8`, upload aggregated status to `POST /api/status`
+  and post acks — outbound TLS only, no opened ports. State/queue live in
+  Upstash Redis (`UPSTASH_REDIS_REST_*` or marketplace `KV_REST_API_*`
+  names both accepted); without credentials the functions fall back to
+  per-instance memory (demo-only; verified: cloud status works, queued
+  commands can land on a different instance and vanish until Redis is
+  provisioned). Commands expire after 60 s.
+- **Consequences:** `remote.gotors.dev` works with the PC off (hub is
+  always on); the phone/Tailscale path becomes the fallback, not the
+  primary. Provisioning Upstash requires the account owner to accept
+  marketplace terms once in the browser, then `vercel integration add
+  upstash/upstash-kv` + redeploy.

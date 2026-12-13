@@ -1,5 +1,11 @@
 # Detailed agent context — remotecontrol
 
+> **v2 update:** the panel server described below (Android Termux) is now
+> the **legacy fallback**. The primary hub is the ESP32-S3 (`esp32_hub/`,
+> `panel.local`) relaying to `remote.gotors.dev` (Vercel). Read
+> `ARCHITECTURE_V2.md` + ADR-014/015 first; the HTTP contract and PC
+> agent fields below are unchanged and still apply.
+
 Reference document. For the short memory (rules and checks) see `../AGENTS.md`.
 For the *why* behind decisions see `DECISIONS.md`.
 

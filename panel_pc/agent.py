@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PC agent: reports status to the phone panel and runs its commands.
+"""PC agent: reports status to the ESP32 hub panel and runs its commands.
 
 Commands: shutdown, wake, cancelar, t3-open, t3-close.
 
@@ -31,7 +31,10 @@ import threading
 import time
 import urllib.parse
 
-PHONE = os.environ.get("PANEL_URL", "http://100.113.245.28:8080")
+# Hub endpoint: the ESP32-S3 always-on panel (mDNS). The old Android
+# Termux server (http://100.113.245.28:8080) remains as a legacy fallback
+# via PANEL_URL override; see docs/ARCHITECTURE_V2.md.
+PHONE = os.environ.get("PANEL_URL", "http://panel.local")
 INTERVAL = float(os.environ.get("PANEL_INTERVAL", "1"))
 MAC = os.environ.get("PC_MAC", "d8:bb:c1:22:1a:d1")
 WOL_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "wol.py")
