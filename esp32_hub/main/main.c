@@ -828,11 +828,9 @@ static void cloud_poll_task(void *arg)
                 char result[64] = "";
                 route_command(cmd_copy, system_now_ms(), result, sizeof(result));
                 ESP_LOGI(TAG, "cloud cmd %s -> %s", cmd_copy, result);
-                if (cloud_upload_ack(cmd_copy, result)) {
-                    xSemaphoreTake(s_lock, portMAX_DELAY);
-                    s_cloud_ack_seq = s_ack_seq;
-                    xSemaphoreGive(s_lock);
-                }
+                /* No immediate ack upload here: the upload task owns ack
+                 * delivery (seq-stamped). Uploading "queued" inline raced
+                 * the PC's real ack and marked it as already-sent. */
             }
             if (j) cJSON_Delete(j);
         } else {
