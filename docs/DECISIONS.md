@@ -30,7 +30,7 @@ tested and rejected. Commit numbers refer to the real history of `main`.
 - **Consequences:** the app survives agent restarts and keeps the session context;
   the process comm is `t3code` (used for detection and shutdown via `/proc/*/comm`).
 
-## ADR-003 — Auto-deploy via Atom feed with ETag, not the REST API
+## ADR-003 — Auto-deploy via Atom feed with ETag, not the REST API  [Legacy v1]
 (`e5606b7`)
 
 - **Context:** the phone checks GitHub every 10 s; the REST API has a rate limit
@@ -40,7 +40,7 @@ tested and rejected. Commit numbers refer to the real history of `main`.
 - **Consequences:** deployment in ~10 s without a token; requires `REPO_URL` to
   be set (done by `boot_panel`). The ETag is stored in `version.json`.
 
-## ADR-004 — Restart only if `server.py` changed
+## ADR-004 — Restart only if `server.py` changed  [Legacy v1]
 (`panel_celular/server.py::check_and_deploy`)
 
 - **Context:** restarting the server interrupts agent long-polls and can lose
@@ -51,7 +51,7 @@ tested and rejected. Commit numbers refer to the real history of `main`.
 - **Consequences:** UI changes arrive without interruption; server changes are
   atomic but restart the process.
 
-## ADR-005 — In-memory state + deferred 5 s disk writes
+## ADR-005 — In-memory state + deferred 5 s disk writes  [Legacy v1]
 (`store_status`)
 
 - **Context:** the agent publishes every 1 s; writing `status.json` on every POST
@@ -74,7 +74,7 @@ tested and rejected. Commit numbers refer to the real history of `main`.
 - **Consequences:** commands arrive in ~2 ms; publishing never stops; if the
   long-poll fails, the agent falls back to short polling and retries.
 
-## ADR-007 — Battery and wake outside the HTTP handler
+## ADR-007 — Battery and wake outside the HTTP handler  [Legacy v1]
 (`833757e`, `fca7d4c`, `441aa05`, `2dc3cd5`)
 
 - **Context:** calling `termux-battery-status` (or `dumpsys`) inside the handler
@@ -131,7 +131,7 @@ tested and rejected. Commit numbers refer to the real history of `main`.
 
 ---
 
-## ADR-012 — Spaced deploy checks and visibility-aware UI polling
+## ADR-012 — Spaced deploy checks and visibility-aware UI polling  [Legacy v1]
 (`panel_celular/boot_panel`, `panel_celular/server.py`, `panel_celular/index.html`,
 `panel_pc/agent.py`)
 
@@ -201,7 +201,10 @@ tested and rejected. Commit numbers refer to the real history of `main`.
   the debug path of record — the native USB resets into DOWNLOAD mode
   under esptool/monitor toggles (EPROTO on MicroPython CDC).
 
-## ADR-015 — Vercel panel with device-token relay + Upstash queue
+## ADR-015 — Vercel panel with device-token relay + Upstash queue  [Superseded by ADR-018]
+
+> Superseded by ADR-018: Vercel and Upstash Redis are gone; the panel is a
+> Cloudflare Worker backed by a SQLite Durable Object. Kept for history only.
 
 (`web/`, project `remote`, domain `remote.gotors.dev`, `rootDirectory=web`)
 
@@ -211,9 +214,11 @@ tested and rejected. Commit numbers refer to the real history of `main`.
   instances, so a Termux-style in-memory server does not port.
 - **Decision:** static UI + Node API functions on Vercel. Browser login
   uses `PANEL_PASSWORD` (server-side check, signed HttpOnly cookie). The
-  ESP32 hub uses a separate `ESP_DEVICE_TOKEN` (Bearer) to long-poll
-  `GET /api/cmd?wait=8`, upload aggregated status to `POST /api/status`
-  and post acks — outbound TLS only, no opened ports. State/queue live in
+  ESP32 hub uses a separate `ESP_DEVICE_TOKEN` (Bearer) to poll
+  `GET /api/cmd?wait=0` every 10 s (a 24/7 long-poll was later found to
+  exhaust the Redis quota — see ADR-017), upload aggregated status to
+  `POST /api/status` on a heartbeat/state transition, and post acks —
+  outbound TLS only, no opened ports. State/queue live in
   Upstash Redis (`UPSTASH_REDIS_REST_*` or marketplace `KV_REST_API_*`
   names both accepted); without credentials the functions fall back to
   per-instance memory (demo-only; verified: cloud status works, queued
@@ -239,7 +244,7 @@ tested and rejected. Commit numbers refer to the real history of `main`.
 - **Context:** after ADR-014 the old shortcuts pointed at the Android
   server, which no longer receives agent status — `/siri` would always
   say the PC is off and spoken commands queued into the void. The user
-  also asked for a 4-digit panel PIN (`3110`), which is enumerable
+  also asked for a short 4-digit panel PIN, which is enumerable
   against a public URL in about a minute.
 - **Decision:** keep the spoken contract (plain-text sentences, the
   exact `Black mode is on./off.` wording so the toggle shortcut's If
@@ -253,3 +258,99 @@ tested and rejected. Commit numbers refer to the real history of `main`.
   iPhone (documented in `docs/SIRI-SHORTCUTS.md`); anywhere access no
   longer depends on Tailscale or the phone. A short PIN is tolerable
   only because of the lockout — a longer passphrase is still advised.
+  Never record the PIN value in documentation: refer to it as "the
+  configured `PANEL_PASSWORD` / 4-digit PIN".
+
+---
+
+## ADR-017 — Quota-aware polling: stay within Upstash 500k/month and Vercel GB-hours  [Superseded by ADR-018]
+
+> Superseded by ADR-018: the polling loops and their quota no longer exist —
+> commands are pushed over a hibernatable WebSocket and state lives in SQLite.
+> Kept for history only.
+
+(`web/api/_store.js`, `web/api/status.js`, `web/api/auth.js`,
+`esp32_hub/main/main.c`)
+
+- **Context:** the Upstash Free Tier allows 500k commands/month (~16.6k/day),
+  but the quota was exhausted in about 1.5 days. Four sources compounded:
+  `cmdPopWait()` polled `RPOP` every 250 ms (≈345k/day) while the ESP32
+  long-polled `GET /api/cmd?wait=20` 24/7; `status.js` also looped `GET`
+  every 250 ms and did `GET` + `SET` per upload; and the ESP32 uploaded every
+  3 s on CPU/RAM jitter (≈57k/day). The always-held long-polls also consumed
+  Vercel Hobby function GB-hours. With the store unavailable, login rate
+  limiting returned 500s as well.
+- **Decision:** poll Redis no more often than every 10 s from a serverless
+  function (`REDIS_CMD_POLL_MS`), keep the 250 ms cadence only for the
+  in-memory test fallback, and have the ESP32 use short non-blocking
+  `GET /api/cmd?wait=0` polls every 10 s. `status.js` performs a single `SET`
+  per POST keyed by a monotonic millisecond version, and its browser waits
+  poll at 2.5 s (`REDIS_STATUS_POLL_MS`). The hub uploads state on a 30 s
+  heartbeat or immediately on a meaningful transition (PC online/offline,
+  `t3_open`, `sleep_active`), and the cloud keeps a 45 s freshness window so
+  a missed heartbeat does not show OFFLINE. Login counters in `auth.js` fall
+  back to per-instance memory when Redis errors, including quota exhaustion.
+- **Consequences:** command delivery moves from "instant" to at most ~10 s,
+  which is acceptable for this panel; Redis traffic drops from ~345k `RPOP`s
+  per day to ~8.6k command polls/day (~259k/month with the hub's 10 s checks)
+  plus ~2.8k status uploads/day, and Vercel function duration falls by ~98%.
+  Any new endpoint must state
+  its expected Redis commands/day and function duration before merging; never
+  tight-loop Redis from a serverless function. Rollback: restore the old
+  cadence only together with a paid Upstash/Vercel plan.
+
+---
+
+## ADR-018 — Cloudflare Workers + SQLite Durable Object (Hibernatable WebSocket) replaces Vercel + Upstash Redis; ESP32 thermal fixes
+
+(`web/wrangler.jsonc`, `web/src/worker.js`, `web/src/hub_do.js`,
+`web/src/auth.js`, `web/public/index.html`, `web/tests/worker.test.js`,
+`esp32_hub/main/main.c`, `esp32_hub/sdkconfig.defaults`)
+
+- **Context:** ADR-015 put the panel on Vercel with an Upstash Redis state and
+  command queue, and ADR-017 capped polling to survive the 500k/month quota.
+  Even at the safe cadence, command delivery took up to ~10 s and the hub kept
+  a cloud poll loop plus repeated TLS handshakes. Two failures forced the
+  change: the Redis quota was exhausted in ~1.5 days by tight `RPOP`/`GET`
+  loops, and the ESP32-S3 board overheated because `WIFI_PS_NONE` held the RF
+  frontend on (~140 mA) and the firmware opened a new TLS connection for every
+  update. A shared store with in-memory fallback also meant a queued command
+  could land on a different serverless instance and vanish.
+- **Decision:** replace Vercel + Upstash with a Cloudflare Worker. One
+  SQLite-backed Durable Object (`HubDO`; `HUB` binding and
+  `new_sqlite_classes: ["HubDO"]` in `web/wrangler.jsonc`) holds state, the last
+  ack, login rate limits (5 fails/IP/10 min → 429) and the command queue —
+  zero Redis, zero Upstash, zero Vercel, no per-instance fallback. Static UI
+  lives in `web/public/index.html` behind the `ASSETS` binding; HTTP routes in
+  `web/src/worker.js` and auth helpers in `web/src/auth.js` use only Web Crypto
+  / Fetch APIs. Worker secrets (`wrangler secret put`): `PANEL_PASSWORD`,
+  `SESSION_SECRET`, `ESP_DEVICE_TOKEN`, `SIRI_TOKEN`. The ESP32-S3 hub
+  (`hub-2.0-ws`) opens ONE outbound `wss://<cloud>/api/ws` with
+  `Authorization: Bearer <ESP_DEVICE_TOKEN>` using
+  `espressif/esp_websocket_client`. Commands are pushed from `HubDO` to the hub
+  instantly (<100 ms) over a hibernatable WebSocket, with a bounded 60 s
+  SQLite queue (max 16 items) flushed on reconnect. Status/ack frames flow
+  hub → DO on meaningful transitions (`online/offline`, `t3_open`,
+  `sleep_active`) or a 30 s heartbeat; a 45 s freshness window covers a missed
+  heartbeat. Keepalive is text `"ping"` every 45 s answered by
+  `setWebSocketAutoResponse("ping", "pong")` without waking the DO (0 compute
+  billed). Thermal fixes on the hub: `WIFI_PS_MIN_MODEM` replaces
+  `WIFI_PS_NONE`, `esp_wifi_set_max_tx_power(60)` caps TX at 15 dBm,
+  `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y` runs the CPU at 160 MHz, and the
+  single persistent WebSocket replaces continuous TLS handshakes.
+- **Consequences:** command latency drops from ~10 s to <100 ms, and the
+  Upstash marketplace/Vercel GB-hour budgets are replaced by the Cloudflare
+  Workers Free Tier (100k requests/day, 13k GB-s/day, daily reset). One DO is
+  the single source of truth; no instance-local state can lose a command. Idle
+  sockets cost no compute, so keepalives must stay runtime-answered — adding a
+  `"ping"` handler in `HubDO.webSocketMessage` would wake the DO on every
+  keepalive and reintroduce billing. The legacy HTTP routes (`/api/status`,
+  `/api/cmd`, `/api/ack`, `/api/siri`, `/api/auth`, `/api/logout`) remain
+  unchanged for the browser, PC agent and Siri; `/api/cmd` GET still reads the
+  same queue and POST with a device token still stores an ack. The board now
+  runs at ~30 mA average instead of ~140 mA, with 15 dBm ample for home Wi-Fi
+  (~-45 dBm RSSI) and 160 MHz enough for TLS/WebSocket + httpd + RMT IR.
+  Rollback: restore the ADR-015/017 Vercel + Upstash implementation or point
+  the PC agent at the legacy `panel_celular/` server, and reflash the ESP32
+  with the older HTTP-poll firmware. ADR-015 and ADR-017 are retained for
+  history but marked superseded by this decision.

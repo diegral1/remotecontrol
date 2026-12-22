@@ -8,12 +8,15 @@ is off and its command queue goes nowhere).
 
 ## Cloud endpoints (work from anywhere)
 
-Base: `https://remote.gotors.dev`. Auth: append `?token=<SIRI_TOKEN>`
-(or `&token=<SIRI_TOKEN>` on spoken POSTs) to the URL — value in the
-repo-root `.secrets/production.env` on the PC, gitignored, never commit
-it. (The `Authorization: Bearer <SIRI_TOKEN>` header also works, but
-Shortcuts' AI builder tends to drop custom headers, hence the URL
-form.) Your panel PIN (`3110`) is **not** the Siri credential.
+Base: `https://remote-control.diegoantv31.workers.dev` (or `https://remote.gotors.dev` once `gotors.dev` DNS is routed through Cloudflare). Auth: append `?token=<SIRI_TOKEN>`
+(or `&token=<SIRI_TOKEN>` on spoken POSTs) to the URL. The value is set as
+the `SIRI_TOKEN` Cloudflare Worker secret (`wrangler secret put SIRI_TOKEN`,
+the source of truth); the repo-root `.secrets/production.env` is an optional,
+gitignored local copy used by provisioning scripts — never commit it. (The
+`Authorization: Bearer <SIRI_TOKEN>` header also works, but Shortcuts' AI
+builder tends to drop custom headers, hence the URL form.) The panel login
+password (the configured `PANEL_PASSWORD` / 4-digit PIN) is **not** the Siri
+credential.
 
 - `GET /api/siri` → one plain-text sentence, e.g.
   `PC is on. RAM 50 percent. CPU 9 percent. T3 Code is open. Black mode is off.`
@@ -22,9 +25,9 @@ form.) Your panel PIN (`3110`) is **not** the Siri credential.
   reply (`Wake command queued.`, `Opening T3 Code.`, …). The server
   fills `ts` itself; no Random Number action needed.
 
-The flow is browser-independent: Vercel enqueues the command, the
-ESP32 hub polls it within seconds, executes `wake` itself, and forwards
-desktop commands to the PC agent. `sleep-on`/`sleep-off` are the
+The flow is browser-independent: the Cloudflare Worker pushes the command
+immediately over the open WebSocket to the ESP32 hub, which executes `wake`
+itself and forwards desktop commands to the PC agent. `sleep-on`/`sleep-off` are the
 blackout theme (Super+W: brightness/volume/RGB to zero) — the sentence
 still says "Black mode is on/off." so the toggle shortcut below works.
 
@@ -56,8 +59,9 @@ For each row, create a shortcut in the **Shortcuts** app:
 
 - If Siri picks the wrong action, record a more distinctive phrase.
 - The shortcut token is a personal credential: keep it in the shortcut
-  only on your own iPhone. Rotate it by regenerating `SIRI_TOKEN` in
-  `.secrets/production.env` + Vercel env and updating the header.
+  only on your own iPhone. Rotate it by regenerating `SIRI_TOKEN` via
+  `wrangler secret put SIRI_TOKEN` (and the optional local `.secrets/production.env` copy)
+  and updating the URL token/header in each Shortcut.
 
 ## Verify
 

@@ -1,17 +1,17 @@
 ---
 name: Bug report
-about: Report incorrect behavior of the panel, the agent or the deploy
+about: Report incorrect behavior of the cloud panel, the ESP32 hub, the PC agent or the queue
 title: "[Bug]: "
 labels: bug, triage
 ---
 
 ## Context
 
-<!-- Where does it happen? Phone (Termux), PC (agent), WoL listener, deploy, UI... -->
+<!-- Where does it happen? Vercel API/UI, ESP32 hub, PC agent, Redis queue, deploy? -->
 
-- Affected component:
-- Deployed commit (`curl -s http://100.113.245.28:8080/version`):
-- Did it start after a change/deploy? When?
+- Affected component: [ ] `web/` (Vercel/API)  [ ] `esp32_hub/`  [ ] `panel_pc/`  [ ] legacy `panel_celular/`
+- Deployed commit / Vercel deployment:
+- Did it start after a change, redeploy or reflash? When?
 
 ## Steps to reproduce
 
@@ -23,7 +23,7 @@ labels: bug, triage
 
 ## Observed behavior (evidence)
 
-<!-- Paste logs, journalctl output, screenshots or curl responses. -->
+<!-- Paste logs, journalctl output, ESP32 UART log, screenshots or curl responses. -->
 
 ```text
 
@@ -31,18 +31,19 @@ labels: bug, triage
 
 ## Environment
 
-- Side: [ ] phone Termux  [ ] PC  [ ] both
-- Python / Fedora / Android version:
-- Tailscale active: [ ] yes [ ] no
+- Side: [ ] cloud (`remote.gotors.dev`)  [ ] ESP32 LAN (`panel.local`)  [ ] PC agent  [ ] both
+- Which store is active (`store` field in `/api/status`): [ ] upstash  [ ] memory
+- Node / Python / ESP-IDF version:
 - Service status (if applicable):
   - `systemctl --user status panel-agent.service`
-  - `systemctl status wol-listener.service`
+- Tailscale active (legacy fallback only): [ ] yes [ ] no
 
 ## Impact
 
-- Does it affect status, commands, shutdown/WoL or only the UI?
+- Does it affect status, commands, shutdown/WoL, TV IR, only the UI, or login?
 - How often does it happen?
 - Is there a risk of losing remote control of the PC?
+- Does it increase Redis command usage or Vercel function time (quota risk)?
 
 ## Acceptance criteria
 

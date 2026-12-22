@@ -66,6 +66,8 @@ def main():
     ap.add_argument("--ssid", default="")
     ap.add_argument("--password-stdin", action="store_true",
                     help="read Wi-Fi password from stdin instead of NetworkManager")
+    ap.add_argument("--cloud", default="https://remote-control.diegoantv31.workers.dev",
+                    help="Cloudflare Worker base URL (no trailing slash)")
     args = ap.parse_args()
 
     if args.ssid:
@@ -83,7 +85,7 @@ def main():
         print("FAIL: could not obtain Wi-Fi password (not printed)")
         return 1
 
-    token = read_token(SECRETS)
+    token = read_token(SECRETS) or read_token(Path.home() / "Projects/remotecontrol/.secrets/production.env")
     if not token:
         print(f"FAIL: ESP_DEVICE_TOKEN not found in {SECRETS}")
         return 1
@@ -93,7 +95,7 @@ def main():
         ["hub", "namespace", "", ""],
         ["ssid", "data", "string", ssid],
         ["pass", "data", "string", psk],
-        ["cloud", "data", "string", "https://remote.gotors.dev"],
+        ["cloud", "data", "string", args.cloud.rstrip("/")],
         ["token", "data", "string", token],
     ]
     try:

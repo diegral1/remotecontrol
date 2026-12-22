@@ -1,11 +1,11 @@
 menu "RemoteControl Hub"
 
     config HUB_CLOUD_BASE_URL
-        string "Cloud relay base URL (Vercel)"
+        string "Cloud relay base URL (Cloudflare Worker)"
         default "https://remote.gotors.dev"
         help
-            The ESP32 polls this URL for commands and uploads status.
-            No trailing slash.
+            The ESP32 connects to this URL over WebSocket (/api/ws) for
+            instant commands and status uploads. No trailing slash.
 
     config HUB_PC_MAC
         string "PC MAC address for Wake-on-LAN"
