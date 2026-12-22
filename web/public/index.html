@@ -89,17 +89,16 @@
 </div>
 
 <script>
-const TIMEOUT = 30000; // stale only after 30s: transient fetch/relay gaps must not flip the UI
+const TIMEOUT = 60000; // stale after 60s (matches 30s hub heartbeat + 45s server freshness)
 const $ = id => document.getElementById(id);
 
 let authenticated = false;
 let lastGoodAt = 0;
-let lastV = 0;
-let abortCtrl = null;
-let loopRunning = false;
+let pollTimer = null;
 let msgTimer = null;
 
 function showLogin(msg) {
+  stopPolling();
   authenticated = false;
   $('login').classList.remove('hidden');
   $('logoutBtn').hidden = true;
@@ -111,6 +110,7 @@ function hideLogin() {
   authenticated = true;
   $('login').classList.add('hidden');
   $('logoutBtn').hidden = false;
+  startPolling();
 }
 function setMsg(t) {
   $('msg').textContent = t;
@@ -134,20 +134,20 @@ $('loginForm').addEventListener('submit', e => {
     if (r.status === 429) throw new Error('too many attempts');
     if (!r.ok) throw new Error('wrong pin');
     hideLogin();
-    pollLoop();
   }).catch(err => { $('loginMsg').textContent = err.message; });
 });
 function logout() { stopPolling(); fetch('/api/logout', {method: 'POST'}).finally(() => showLogin()); }
 
+// A short poll while the tab is visible (~20 req/min with one tab open)
+// is tiny compared to the old Redis budget, and needs no long-poll: the
+// Durable Object always answers /api/status immediately with current state.
 function refresh() {
   if (!authenticated) return Promise.resolve();
-  abortCtrl = new AbortController();
-  return fetch(`/api/status?wait=25&v=${lastV}`, {cache: 'no-store', signal: abortCtrl.signal}).then(r => {
+  return fetch('/api/status', {cache: 'no-store'}).then(r => {
     if (r.status === 401) throw new Error('unauthorized');
     return r.json();
   }).then(d => {
     lastGoodAt = Date.now();
-    lastV = d.v || lastV;
     const online = !!d.recibido_en_celular && (Date.now() - (d.recibido_ts || 0) * 1000) < TIMEOUT;
     $('status').textContent = online ? 'ONLINE' : 'OFFLINE';
     $('statusDot').classList.toggle('on', online);
@@ -172,7 +172,6 @@ function refresh() {
     t.dataset.action = d.t3_open ? 't3-close' : 't3-open';
     $('sleepBtn').setAttribute('aria-pressed', String(!!d.sleep_active));
   }).catch(err => {
-    if (err.name === 'AbortError') return;
     if (err.message === 'unauthorized') { showLogin(); return; }
     // One failed fetch means nothing: keep the last rendered state.
     // Only a full TIMEOUT without a successful fetch flips to OFFLINE.
@@ -187,6 +186,7 @@ function cmd(c, m) {
       if (r.status === 401) throw new Error('unauthorized');
       if (!r.ok) return r.json().then(j => { throw new Error(j.error || 'error'); });
       setMsg('✓ ' + m.replace('…', ''));
+      refresh(); // show the new state as soon as the hub acknowledges it
     })
     .catch(e => {
       if (e.message === 'unauthorized') showLogin();
@@ -200,32 +200,23 @@ function toggleSleep() {
   cmd(turningOn ? 'sleep-on' : 'sleep-off', turningOn ? 'black mode on…' : 'black mode off…');
 }
 
-// Event-driven loop: the server holds each request up to 25s and
-// answers immediately on a state version change. No 2s polling, and a
-// failed fetch never flips the UI by itself (staleness is judged by
-// the state's own timestamp in refresh()).
-async function pollLoop() {
-  if (loopRunning) return;
-  loopRunning = true;
-  while (authenticated && !document.hidden) {
-    const t0 = Date.now();
-    await refresh();
-    if (!authenticated || document.hidden) break;
-    const elapsed = Date.now() - t0;
-    if (elapsed < 1000) await new Promise(r => setTimeout(r, 2000 - elapsed));
-  }
-  loopRunning = false;
+const POLL_MS = 3000;
+function startPolling() {
+  if (pollTimer || !authenticated || document.hidden) return;
+  refresh();
+  pollTimer = setInterval(refresh, POLL_MS);
 }
-function stopPolling() { if (abortCtrl) abortCtrl.abort(); }
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopPolling();
-  else if (authenticated) pollLoop();
+  else if (authenticated) startPolling();
 });
 
 fetch('/api/status', {cache: 'no-store'}).then(r => {
   if (r.status === 401) { showLogin(); return; }
-  hideLogin();
-  pollLoop();
+  hideLogin(); // starts the visible-only poll loop
 }).catch(() => showLogin(''));
 </script>
 </body>

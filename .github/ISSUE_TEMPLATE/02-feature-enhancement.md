@@ -9,7 +9,7 @@ labels: enhancement, triage
 
 <!-- What problem does it solve? What are today's limitations of the panel? -->
 
-- Component(s) involved: [ ] phone  [ ] PC  [ ] listener  [ ] UI
+- Component(s) involved: [ ] `web/`  [ ] `esp32_hub/`  [ ] `panel_pc/`  [ ] UI
 - Is there anything similar already in the repo?
 
 ## Motivation
@@ -18,14 +18,15 @@ labels: enhancement, triage
 
 ## Proposal
 
-<!-- High-level design: new endpoints/fields/commands, UI changes, etc. -->
+<!-- High-level design: new endpoints/fields/commands, UI changes, relay changes, etc. -->
 
 ## Contract compatibility
 
 - [ ] Does not change names of existing endpoints, JSON fields or commands.
       (If it does, explain the migration plan under "Impact".)
-- [ ] Follows the rules in `../AGENTS.md` (user service, no forks in the hot path,
-      background battery cache, Host/Origin/token security).
+- [ ] Follows the rules in `../AGENTS.md` (user service, no sudo from the
+      agent, no forks in the hot path, separate credentials, idempotency).
+- [ ] Does not add a tight Redis loop or long-lived serverless poll (ADR-017).
 - [ ] Does it require a new decision in `docs/DECISIONS.md`? Justify.
 
 ## Alternatives considered
@@ -35,16 +36,19 @@ labels: enhancement, triage
 ## Impact
 
 - Performance: does it add forks, polling or traffic? How much?
-- Phone battery: does it increase wakeups or Termux:API calls?
-- Security: new endpoint, token or exposed surface on Tailscale?
+- Redis/Vercel budget: expected commands/day and function duration change.
+- Security: new endpoint, token or exposed surface (LAN or public)?
 
 ## Acceptance criteria
 
-- [ ] Implemented on a feature branch and delivered through a PR (never a direct commit to `main`).
-- [ ] `python3 -m py_compile` / `bash -n` pass.
-- [ ] Manual verification documented (curl / journalctl / screenshot).
+- [ ] Implemented on a feature branch and delivered through a PR (never a
+      direct commit to `main`).
+- [ ] `cd web && npm test && npm run check`, `py_compile` / `bash -n` pass.
+- [ ] Manual verification documented (curl against the cloud/LAN hub,
+      `journalctl`, ESP32 UART log, screenshot).
 - [ ] `docs/DECISIONS.md` updated if applicable.
 
 ## Risk / rollback
 
-<!-- Explain how to revert if the auto-deploy (10 s) ships a problematic change. -->
+<!-- Explain how to revert: Vercel redeploy, ESP32 reflash, or point PANEL_URL
+     at the legacy panel_celular/ server. -->

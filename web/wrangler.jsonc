@@ -1,0 +1,11 @@
+{
+  "name": "remote-control",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "HubDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HubDO"] }],
+  "observability": { "enabled": true }
+}

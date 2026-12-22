@@ -19,7 +19,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
-#include "esp_http_client.h"
+#include "esp_websocket_client.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -395,7 +395,7 @@ static cJSON *build_esp_json(void)
     }
     cJSON_AddNumberToObject(esp, "heap_free", (double)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(esp, "psram_free", (double)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-    cJSON_AddStringToObject(esp, "fw", "hub-1.0");
+    cJSON_AddStringToObject(esp, "fw", "hub-2.0-ws");
     cJSON_AddNumberToObject(esp, "poll_status", s_poll_status);
     cJSON_AddNumberToObject(esp, "poll_len", s_poll_len);
     cJSON_AddStringToObject(esp, "poll_cmd", s_poll_cmd);
@@ -595,7 +595,7 @@ static esp_err_t root_handler(httpd_req_t *req)
 {
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "service", "remotecontrol-hub");
-    cJSON_AddStringToObject(root, "fw", "hub-1.0");
+    cJSON_AddStringToObject(root, "fw", "hub-2.0-ws");
     cJSON_AddItemToObject(root, "esp", build_esp_json());
     char *out = cJSON_PrintUnformatted(root);
     esp_err_t err = send_json(req, 200, out ? out : "{}");
@@ -634,77 +634,39 @@ static httpd_handle_t start_http_server(void)
     return server;
 }
 
-/* ---------------------------------------------------------------- cloud relay */
+/* ---------------------------------------------------------------- cloud relay (WebSocket) */
 
-static char *http_request(esp_http_client_method_t method, const char *path,
-                          const char *body, int timeout_ms, int *status_out)
+static esp_websocket_client_handle_t s_ws = NULL;
+static volatile bool s_ws_connected = false;
+static uint32_t s_last_state_sig = 0;
+static int64_t s_last_upload_ms = 0;
+static int64_t s_last_upload_attempt_ms = 0;
+static int64_t s_last_ws_tx_ms = 0;
+
+static uint32_t state_transition_sig(const char *pc_json, bool pc_fresh)
 {
-    char url[256];
-    size_t base_len = strlen(g_cfg.cloud_base);
-    while (base_len > 0 && g_cfg.cloud_base[base_len - 1] == '/') base_len--;
-    if (snprintf(url, sizeof(url), "%.*s%s", (int)base_len, g_cfg.cloud_base, path) >= (int)sizeof(url)) {
-        return NULL;
-    }
+    if (!pc_fresh || !pc_json) return 1u;
+    cJSON *j = cJSON_Parse(pc_json);
+    if (!j) return 2u;
+    uint32_t sig = 0x10u;
+    if (cJSON_IsTrue(cJSON_GetObjectItem(j, "t3_open"))) sig |= 0x01u;
+    if (cJSON_IsTrue(cJSON_GetObjectItem(j, "sleep_active"))) sig |= 0x02u;
+    cJSON_Delete(j);
+    return sig;
+}
 
-    esp_http_client_config_t cfg = {
-        .url = url,
-        .method = method,
-        .timeout_ms = timeout_ms,
-        .crt_bundle_attach = esp_crt_bundle_attach,
-    };
-    esp_http_client_handle_t client = esp_http_client_init(&cfg);
-    if (!client) return NULL;
-
-    char auth[128];
-    snprintf(auth, sizeof(auth), "Bearer %s", g_cfg.device_token);
-    esp_http_client_set_header(client, "Authorization", auth);
-    if (body) {
-        esp_http_client_set_header(client, "Content-Type", "application/json");
+static bool ws_send_text(const char *text)
+{
+    if (!s_ws || !s_ws_connected || !esp_websocket_client_is_connected(s_ws)) {
+        return false;
     }
-
-    // NOTE: esp_http_client_perform() discards the response body when no
-    // event handler is installed (verified on hardware: GET polls came
-    // back with status 200 but an empty body, silently dropping every
-    // cloud command). Use open/fetch_headers/read instead.
-    int body_len = body ? (int)strlen(body) : 0;
-    esp_err_t err = esp_http_client_open(client, body_len);
-    if (err == ESP_OK && body_len > 0) {
-        int written = esp_http_client_write(client, body, body_len);
-        if (written < body_len) err = ESP_FAIL;
+    int len = (int)strlen(text);
+    int sent = esp_websocket_client_send_text(s_ws, text, len, pdMS_TO_TICKS(5000));
+    if (sent == len) {
+        s_last_ws_tx_ms = system_now_ms();
+        return true;
     }
-    int total = -1;
-    if (err == ESP_OK) {
-        total = esp_http_client_fetch_headers(client);
-        if (total < 0) err = ESP_FAIL;
-    }
-    int status = err == ESP_OK ? esp_http_client_get_status_code(client) : -1;
-    if (status_out) *status_out = status;
-
-    char *out = NULL;
-    if (err == ESP_OK) {
-        int total = esp_http_client_get_content_length(client);
-        int cap = total > 0 ? total + 1 : 4096;
-        out = malloc(cap);
-        if (out) {
-            int read_total = 0;
-            char chunk[512];
-            int r;
-            while ((r = esp_http_client_read(client, chunk, sizeof(chunk))) > 0) {
-                if (read_total + r + 1 > cap) {
-                    cap = (read_total + r + 1) * 2;
-                    char *nb = realloc(out, cap);
-                    if (!nb) break;
-                    out = nb;
-                }
-                memcpy(out + read_total, chunk, r);
-                read_total += r;
-            }
-            out[read_total] = '\0';
-        }
-        esp_http_client_close(client);
-    }
-    esp_http_client_cleanup(client);
-    return out;
+    return false;
 }
 
 static bool cloud_upload_status(void)
@@ -714,22 +676,18 @@ static bool cloud_upload_status(void)
     int64_t pc_received = s_pc_received_ms;
     xSemaphoreGive(s_lock);
 
-    // Only relay the PC status while it is locally fresh. Uploading the
-    // cached object after the agent died made the cloud refresh its
-    // receipt timestamp every cycle, so the panel/Siri showed ONLINE
-    // forever with the PC off (and PC Power took the shutdown branch
-    // instead of wake). Stale => omit "pc"; the relay then keeps the
-    // last pc_received_ms and the UI correctly goes OFFLINE.
     bool pc_fresh = pc_copy && pc_received > 0 &&
                     (system_now_ms() - pc_received) < 8000;
 
     cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "type", "status");
     cJSON *pc = pc_copy ? cJSON_Parse(pc_copy) : NULL;
     free(pc_copy);
     if (pc_fresh && pc) {
         cJSON_AddItemToObject(root, "pc", pc);
-    } else if (pc) {
-        cJSON_Delete(pc);
+    } else {
+        if (pc) cJSON_Delete(pc);
+        cJSON_AddNullToObject(root, "pc");
     }
     cJSON_AddItemToObject(root, "esp", build_esp_json());
 
@@ -737,46 +695,24 @@ static bool cloud_upload_status(void)
     cJSON_Delete(root);
     if (!body) return false;
 
-    int status = 0;
-    char *resp = http_request(HTTP_METHOD_POST, "/api/status", body, 10000, &status);
+    bool ok = ws_send_text(body);
     free(body);
-    bool ok = resp && status >= 200 && status < 300;
-    free(resp);
     return ok;
 }
 
 static bool cloud_upload_ack(const char *cmd, const char *result)
 {
     cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "type", "ack");
     cJSON_AddStringToObject(root, "comando", cmd);
     cJSON_AddStringToObject(root, "resultado", result);
     char *body = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (!body) return false;
-    int status = 0;
-    char *resp = http_request(HTTP_METHOD_POST, "/api/cmd", body, 10000, &status);
+
+    bool ok = ws_send_text(body);
     free(body);
-    bool ok = resp && status >= 200 && status < 300;
-    free(resp);
     return ok;
-}
-
-/* Change-detection for uploads: only push state when the PC status
- * actually changed (or as a 15 s heartbeat), instead of blindly every
- * poll cycle. This keeps the cloud freshness age small without
- * hammering the relay. */
-static uint32_t s_last_uploaded_hash = 0;
-static int64_t s_last_upload_ms = 0;
-static int64_t s_last_upload_attempt_ms = 0;
-
-static uint32_t fnv1a(const char *s)
-{
-    uint32_t h = 2166136261u;
-    while (*s) {
-        h ^= (unsigned char)*s++;
-        h *= 16777619u;
-    }
-    return h;
 }
 
 static void cloud_upload_pending_ack(void)
@@ -796,56 +732,111 @@ static void cloud_upload_pending_ack(void)
     }
 }
 
-static void cloud_poll_task(void *arg)
+static void ws_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data)
 {
-    (void)arg;
-    ESP_LOGI(TAG, "cloud poll task starting (base=%s)", g_cfg.cloud_base);
-    while (1) {
-        if (!s_wifi_connected) {
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            continue;
-        }
+    (void)handler_args;
+    (void)base;
+    esp_websocket_event_data_t *data = (esp_websocket_event_data_t *)event_data;
 
-        int status = 0;
-        char *resp = http_request(HTTP_METHOD_GET, "/api/cmd?wait=20", NULL, 25000, &status);
-        s_poll_status = status;
-        s_poll_len = resp ? (int)strlen(resp) : -1;
-        s_poll_snippet[0] = '\0';
-        if (resp) strlcpy(s_poll_snippet, resp, sizeof(s_poll_snippet));
-        if (resp && status >= 200 && status < 300) {
-            cJSON *j = cJSON_Parse(resp);
-            const char *cmd = j ? cJSON_GetStringValue(cJSON_GetObjectItem(j, "comando")) : NULL;
-            if (cmd) {
-                strlcpy(s_poll_cmd, cmd, sizeof(s_poll_cmd));
-            } else {
-                ESP_LOGW(TAG, "cloud poll unparseable resp len=%d snippet=%.72s", s_poll_len, s_poll_snippet);
-            }
-            if (cmd && cmd[0] != '\0' && is_known_command(cmd)) {
-                char cmd_copy[32];
-                strlcpy(cmd_copy, cmd, sizeof(cmd_copy));
-                cJSON_Delete(j);
-                j = NULL;
-                char result[64] = "";
-                route_command(cmd_copy, system_now_ms(), result, sizeof(result));
-                ESP_LOGI(TAG, "cloud cmd %s -> %s", cmd_copy, result);
-                /* No immediate ack upload here: the upload task owns ack
-                 * delivery (seq-stamped). Uploading "queued" inline raced
-                 * the PC's real ack and marked it as already-sent. */
-            }
-            if (j) cJSON_Delete(j);
+    switch (event_id) {
+    case WEBSOCKET_EVENT_CONNECTED:
+        s_ws_connected = true;
+        s_poll_status = 101;
+        s_last_upload_ms = 0; /* trigger immediate status push on connect */
+        s_last_ws_tx_ms = system_now_ms();
+        ESP_LOGI(TAG, "cloud ws connected");
+        break;
+    case WEBSOCKET_EVENT_DISCONNECTED:
+        s_ws_connected = false;
+        s_poll_status = 0;
+        ESP_LOGW(TAG, "cloud ws disconnected");
+        break;
+    case WEBSOCKET_EVENT_ERROR:
+        s_ws_connected = false;
+        s_poll_status = -1;
+        ESP_LOGW(TAG, "cloud ws error");
+        break;
+    case WEBSOCKET_EVENT_DATA:
+        if (!data || data->op_code != 0x01 || data->data_len <= 0 || !data->data_ptr) break;
+        if (data->data_len == 4 && memcmp(data->data_ptr, "pong", 4) == 0) break;
+
+        char *buf = malloc((size_t)data->data_len + 1);
+        if (!buf) break;
+        memcpy(buf, data->data_ptr, (size_t)data->data_len);
+        buf[data->data_len] = '\0';
+
+        s_poll_len = data->data_len;
+        strlcpy(s_poll_snippet, buf, sizeof(s_poll_snippet));
+
+        cJSON *j = cJSON_Parse(buf);
+        free(buf);
+        if (!j) break;
+
+        const char *type = cJSON_GetStringValue(cJSON_GetObjectItem(j, "type"));
+        const char *cmd = cJSON_GetStringValue(cJSON_GetObjectItem(j, "comando"));
+        if (type && strcmp(type, "cmd") == 0 && cmd && cmd[0] != '\0' && is_known_command(cmd)) {
+            char cmd_copy[32];
+            strlcpy(cmd_copy, cmd, sizeof(cmd_copy));
+            strlcpy(s_poll_cmd, cmd_copy, sizeof(s_poll_cmd));
+            cJSON_Delete(j);
+            char result[64] = "";
+            route_command(cmd_copy, system_now_ms(), result, sizeof(result));
+            ESP_LOGI(TAG, "cloud ws cmd %s -> %s", cmd_copy, result);
         } else {
-            ESP_LOGW(TAG, "cloud poll failed (status=%d)", status);
-            vTaskDelay(pdMS_TO_TICKS(3000));
+            cJSON_Delete(j);
         }
-        free(resp);
+        break;
+    default:
+        break;
     }
+}
+
+static void cloud_ws_start(void)
+{
+    static char ws_url[256];
+    static char ws_headers[160];
+
+    const char *base = g_cfg.cloud_base;
+    const char *rest = base;
+    const char *scheme = "wss://";
+    if (strncmp(base, "https://", 8) == 0) {
+        rest = base + 8;
+        scheme = "wss://";
+    } else if (strncmp(base, "http://", 7) == 0) {
+        rest = base + 7;
+        scheme = "ws://";
+    }
+    size_t rest_len = strlen(rest);
+    while (rest_len > 0 && rest[rest_len - 1] == '/') rest_len--;
+    snprintf(ws_url, sizeof(ws_url), "%s%.*s/api/ws", scheme, (int)rest_len, rest);
+    snprintf(ws_headers, sizeof(ws_headers), "Authorization: Bearer %s\r\n", g_cfg.device_token);
+
+    esp_websocket_client_config_t ws_cfg = {
+        .uri = ws_url,
+        .headers = ws_headers,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .reconnect_timeout_ms = 5000,
+        .network_timeout_ms = 10000,
+        .buffer_size = 2048,
+        .task_stack = 8192,
+        .disable_auto_reconnect = false,
+    };
+
+    s_ws = esp_websocket_client_init(&ws_cfg);
+    if (!s_ws) {
+        ESP_LOGE(TAG, "cloud ws init failed");
+        return;
+    }
+    esp_websocket_register_events(s_ws, WEBSOCKET_EVENT_ANY, ws_event_handler, NULL);
+    esp_websocket_client_start(s_ws);
+    ESP_LOGI(TAG, "cloud ws starting (%s)", ws_url);
 }
 
 static void cloud_upload_task(void *arg)
 {
     (void)arg;
     while (1) {
-        if (!s_wifi_connected) {
+        if (!s_wifi_connected || !s_ws_connected) {
             vTaskDelay(pdMS_TO_TICKS(1000));
             continue;
         }
@@ -854,22 +845,27 @@ static void cloud_upload_task(void *arg)
 
         xSemaphoreTake(s_lock, portMAX_DELAY);
         char *copy = s_pc_json ? strdup(s_pc_json) : NULL;
+        int64_t pc_received = s_pc_received_ms;
         xSemaphoreGive(s_lock);
 
-        uint32_t h = copy ? fnv1a(copy) : 0;
-        bool changed = copy != NULL && h != s_last_uploaded_hash;
+        int64_t now = system_now_ms();
+        bool pc_fresh = copy && pc_received > 0 && (now - pc_received) < 8000;
+        uint32_t sig = state_transition_sig(copy, pc_fresh);
         free(copy);
 
-        int64_t now = system_now_ms();
-        bool heartbeat = (now - s_last_upload_ms) > 15000;
-        if ((changed || heartbeat) && (now - s_last_upload_attempt_ms) > 3000) {
+        bool changed = sig != s_last_state_sig;
+        bool heartbeat = (now - s_last_upload_ms) >= 30000;
+        if ((changed || heartbeat) && (now - s_last_upload_attempt_ms) >= 3000) {
             s_last_upload_attempt_ms = now;
             if (cloud_upload_status()) {
-                s_last_uploaded_hash = h;
+                s_last_state_sig = sig;
                 s_last_upload_ms = now;
             } else {
-                ESP_LOGW(TAG, "cloud status upload failed");
+                ESP_LOGW(TAG, "cloud ws status upload failed");
             }
+        } else if ((now - s_last_ws_tx_ms) >= 45000) {
+            /* Zero-cost Cloudflare Hibernatable WebSocket auto-response keepalive */
+            ws_send_text("ping");
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
@@ -929,12 +925,16 @@ static esp_err_t wifi_sta_start(void)
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "wifi mode");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg), TAG, "wifi config");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "wifi start");
-    /* Mains-powered 24/7 hub: modem sleep only adds wake latency to
-     * long-polls and WoL/cloud replies. Keep the radio fully awake. */
-    esp_err_t ps_err = esp_wifi_set_ps(WIFI_PS_NONE);
+    /* Thermal-friendly Wi-Fi settings: WIFI_PS_NONE kept the RF frontend on
+     * 100% of the time (~140 mA) and made the board hot. MIN_MODEM wakes on
+     * every DTIM beacon (~100 ms) and cuts average draw to ~30 mA while
+     * keeping WebSocket and LAN replies snappy. 15 dBm TX (60 * 0.25 dBm) is
+     * ample for home Wi-Fi (~-45 dBm RSSI) and reduces RF heat. */
+    esp_err_t ps_err = esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
     if (ps_err != ESP_OK) {
-        ESP_LOGW(TAG, "esp_wifi_set_ps(WIFI_PS_NONE) failed: %s", esp_err_to_name(ps_err));
+        ESP_LOGW(TAG, "esp_wifi_set_ps(WIFI_PS_MIN_MODEM) failed: %s", esp_err_to_name(ps_err));
     }
+    esp_wifi_set_max_tx_power(60);
     return ESP_OK;
 }
 
@@ -1130,7 +1130,7 @@ void app_main(void)
         ESP_LOGE(TAG, "local http server failed to start");
     }
 
-    xTaskCreate(cloud_poll_task, "cloud_poll", 12288, NULL, 5, NULL);
-    xTaskCreate(cloud_upload_task, "cloud_upload", 12288, NULL, 4, NULL);
+    cloud_ws_start();
+    xTaskCreate(cloud_upload_task, "cloud_upload", 8192, NULL, 4, NULL);
     ESP_LOGI(TAG, "hub ready: local panel API on panel.local, cloud=%s", g_cfg.cloud_base);
 }

@@ -33,7 +33,7 @@ import urllib.parse
 
 # Hub endpoint: the ESP32-S3 always-on panel (mDNS). The old Android
 # Termux server (http://100.113.245.28:8080) remains as a legacy fallback
-# via PANEL_URL override; see docs/ARCHITECTURE_V2.md.
+# via PANEL_URL override; see docs/AGENT_CONTEXT.md.
 PHONE = os.environ.get("PANEL_URL", "http://panel.local")
 INTERVAL = float(os.environ.get("PANEL_INTERVAL", "1"))
 MAC = os.environ.get("PC_MAC", "d8:bb:c1:22:1a:d1")
