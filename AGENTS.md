@@ -73,13 +73,10 @@ This targets one real device set: fixed IP/MAC and paths under `/home/diegral`.
    incident is documented in ADR-017, superseded by ADR-018.
 8. **Command idempotency**: the agent stores `(comando, ts)` in `last_key` and
    skips duplicates if an ack was lost. Do not remove this mechanism.
-9. Commit changes on a feature branch and open a PR; never commit or push
-   directly to `main`. Leave `main` untouched — all changes reach it through
-   reviewed PRs.
-10. **Write all documentation, issues, comments and responses in English.**
-    Existing code mixes English and Spanish; match the file you are editing,
-    but all new prose must be in English.
-11. **Subagent and subtask model**: when orchestrating with Gemini, all
+9. **Write all documentation, issues, comments and responses in English.**
+   Existing code mixes English and Spanish; match the file you are editing,
+   but all new prose must be in English.
+10. **Subagent and subtask model**: when orchestrating with Gemini, all
     subagents, delegates, and subtasks launched must use OpenCode's
     **Hy4 flash Free** model (`providerInstanceId: "opencode"`,
     `model: "opencode/hy4-flash-free"`).

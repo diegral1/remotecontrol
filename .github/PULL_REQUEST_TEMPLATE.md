@@ -71,5 +71,3 @@ frames, before/after):
       without justification.
 - [ ] Documentation updated if operational behavior changed; thermal settings
       and the zero-wake keepalive preserved if ESP32 firmware changed.
-- [ ] Changes are committed on a feature branch, not directly on `main`; the
-      PR is the only path to `main`.

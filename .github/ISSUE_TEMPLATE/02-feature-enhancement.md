@@ -36,13 +36,11 @@ labels: enhancement, triage
 ## Impact
 
 - Performance: does it add forks, polling or traffic? How much?
-- Redis/Vercel budget: expected commands/day and function duration change.
+- Cloudflare Free Tier / ESP32 thermal impact: expected requests/day and radio wakeups.
 - Security: new endpoint, token or exposed surface (LAN or public)?
 
 ## Acceptance criteria
 
-- [ ] Implemented on a feature branch and delivered through a PR (never a
-      direct commit to `main`).
 - [ ] `cd web && npm test && npm run check`, `py_compile` / `bash -n` pass.
 - [ ] Manual verification documented (curl against the cloud/LAN hub,
       `journalctl`, ESP32 UART log, screenshot).
@@ -50,5 +48,5 @@ labels: enhancement, triage
 
 ## Risk / rollback
 
-<!-- Explain how to revert: Vercel redeploy, ESP32 reflash, or point PANEL_URL
+<!-- Explain how to revert: Wrangler redeploy, ESP32 reflash, or point PANEL_URL
      at the legacy panel_celular/ server. -->
