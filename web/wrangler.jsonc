@@ -7,5 +7,7 @@
     "bindings": [{ "name": "HUB", "class_name": "HubDO" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HubDO"] }],
+  "workers_dev": true,
+  "routes": [{ "pattern": "remote.gotors.dev", "custom_domain": true }],
   "observability": { "enabled": true }
 }
